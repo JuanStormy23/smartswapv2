@@ -42,6 +42,7 @@ class Product:
     ingredients_known: bool = False
     issues: list = field(default_factory=list)       # problemas de calidad detectados
     trusted: bool = True
+    source: str = ""                                 # catálogo de origen ("off", "usda")
     # Rellenados al evaluar un candidato
     matched_category: Optional[str] = None
     level: int = 0                                   # 0 = subcategoría más específica

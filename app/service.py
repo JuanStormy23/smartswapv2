@@ -49,7 +49,7 @@ def run_swap(off, q, prefs=Prefs(), code=None, serving=None, freq=3.0, country_t
     budget = [int(os.getenv("OFF_CALL_BUDGET", "4"))]   # techo de red por búsqueda; evita ráfagas
     orig, matches, degraded = off.find_product(q, code, country=active_country, budget=budget)
     if orig is None:
-        raise LookupError(f'No encontré "{q}" en Open Food Facts.')
+        raise LookupError(f'No encontré "{q}" en las bases de datos abiertas.')
     validate(orig)
     prof_name, prof = profile_for(orig)
     cands, deg2 = off.find_candidates(
@@ -71,7 +71,9 @@ def run_swap(off, q, prefs=Prefs(), code=None, serving=None, freq=3.0, country_t
     elif not has_core(orig, prof):
         warnings.append("Al producto original le faltan datos nutricionales; la comparación es parcial.")
     if degraded:
-        warnings.append("Open Food Facts no respondió: se usó la copia local, que puede estar desactualizada.")
+        warnings.append("Las bases de datos abiertas no respondieron: se usó la copia local, que puede estar desactualizada.")
+    if orig.source == "usda":
+        warnings.append("Los datos vienen de USDA FoodData Central, que no publica alérgenos: verifica la etiqueta.")
     if prefs.active():
         warnings.append("Alérgenos y dietas vienen de datos colaborativos: verifica siempre la etiqueta.")
     base = {

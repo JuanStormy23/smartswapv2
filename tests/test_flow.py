@@ -300,6 +300,61 @@ def test_country_default_colombia_and_strict_filtering():
     assert "Encuentra el mismo antojo" in landing and "trust-strip" in landing   # landing de main
 
 
+USDA_FOOD = {
+    "fdcId": 555, "gtinUpc": "00012345678905", "description": "Cola Zero",
+    "brandOwner": "Coca-Cola", "foodCategory": "Carbonated Beverages",
+    "servingSize": 30, "servingSizeUnit": "g",
+    "labelNutrients": {"calories": {"value": 0}, "sugars": {"value": 0}, "sodium": {"value": 60}},
+}
+
+
+def _chain(off_handler, usda_calls):
+    from app.catalog import Chain
+    from app.usda import USDAClient
+
+    store = Store(":memory:")
+    off = OFFClient(store, user_agent="t/1 (a@b.c)", country="", sleep=lambda s: None,
+                    client=httpx.Client(transport=httpx.MockTransport(off_handler)))
+
+    def usda_handler(request):
+        usda_calls.append(request.url.path)
+        return httpx.Response(200, json={"foods": [USDA_FOOD]})
+
+    usda = USDAClient(store, api_key="k", sleep=lambda s: None,
+                      client=httpx.Client(transport=httpx.MockTransport(usda_handler)))
+    return Chain([off, usda])
+
+
+def test_usda_serving_normalization():
+    from app.usda import parse_food
+
+    p = parse_food(USDA_FOOD)
+    assert p.categories == ["en:carbonated-beverages"] and p.serving_g == 30 and p.source == "usda"
+    assert p.per100.sodium == 0.2 and p.per100.kcal == 0.0        # 60 mg en 30 g -> 0,2 g/100 g
+    # Sin porción en g/ml no hay forma honesta de dar valores por 100 g
+    assert parse_food({**USDA_FOOD, "servingSize": None}) is None
+    assert parse_food({**USDA_FOOD, "servingSizeUnit": "undetermined"}) is None
+
+
+def test_chain_prefers_off_and_falls_back_to_usda():
+    calls = []
+    ok = _chain(lambda r: httpx.Response(200, json={"products": [ORIG]}), calls)
+    orig, _, _ = ok.find_product("pepsi")
+    assert orig.id == "1" and orig.source == "off" and calls == []          # OFF respondió: USDA no se toca
+
+    calls.clear()
+    down = _chain(lambda r: httpx.Response(503), calls)
+    orig, _, _ = down.find_product("cola zero")
+    assert orig.id == "00012345678905" and calls == ["/fdc/v1/foods/search"]
+
+    # OFF sin resultados y sin candidatos locales: se responde con aviso, sin romper
+    calls.clear()
+    empty = _chain(lambda r: httpx.Response(200, json={"products": []}), calls)
+    res = run_swap(empty, "cola zero")
+    assert res["original"]["source"] == "usda" and res["alternative"] is None
+    assert any("USDA FoodData Central" in w for w in res["warnings"])
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

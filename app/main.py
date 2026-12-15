@@ -16,8 +16,9 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 load_dotenv()
 
+from .catalog import build_chain  # noqa: E402
 from .countries import COUNTRIES, country_info, normalize_country  # noqa: E402
-from .off_client import OFFClient, OFFError  # noqa: E402
+from .off_client import OFFError  # noqa: E402
 from .prefs import ALLERGENS, Prefs  # noqa: E402
 from .service import run_swap  # noqa: E402
 from .store import Store  # noqa: E402
@@ -56,7 +57,7 @@ j2_env.filters["num"] = _fmt_num
 app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="static")
 
 store = Store()
-off = OFFClient(store)
+off = build_chain(store)
 RATE_LIMIT = int(os.getenv("RATE_LIMIT_PER_MIN", "60"))
 _hits = defaultdict(deque)
 
