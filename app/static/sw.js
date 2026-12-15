@@ -1,7 +1,7 @@
-const CACHE_NAME = "smartswap-shell-v8";
+const CACHE_NAME = "smartswap-shell-v9";
 const SHELL_ASSETS = [
-  "/static/style.css?v=8",
-  "/static/app.js?v=8",
+  "/static/style.css?v=9",
+  "/static/app.js?v=9",
   "/static/icon.svg",
   "/manifest.json"
 ];

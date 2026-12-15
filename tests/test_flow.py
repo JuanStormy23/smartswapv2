@@ -204,7 +204,7 @@ def test_web_assets_pwa_health_and_edge_cases(tmp_path, monkeypatch):
 
     landing = c.get("/").text
     assert "No encontré el producto" not in landing
-    assert "Busca cualquier alimento" in landing
+    assert "hero-landing" in landing and "Busca o escanea" in landing
 
     # Render con deltas.sugar == None no debe romper Jinja2
     orig = Product(id="o1", name="Chips", brand="B", categories=["en:salty-snacks"], per100=Per100(kcal=500, sat_fat=5))
@@ -296,8 +296,8 @@ def test_country_default_colombia_and_strict_filtering():
     # Landing por defecto muestra Colombia y textos en español
     landing = c.get("/").text
     assert "Colombia" in landing and "Selecciona tu país" in landing
-    assert "style.css?v=8" in landing and "app.js?v=8" in landing
-    assert "Así se ve un swap" in landing and "Ejemplo ilustrativo" in landing  # demo wow en landing
+    assert "style.css?v=9" in landing and "app.js?v=9" in landing
+    assert "Encuentra el mismo antojo" in landing and "trust-strip" in landing   # landing de main
 
 
 if __name__ == "__main__":
