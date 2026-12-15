@@ -67,6 +67,15 @@ def tokens(*texts, modifiers: bool = False) -> set:
     return {t for t in found if modifiers or t not in STOP}
 
 
+def match_score(q: str, p) -> float:
+    """Qué tan bien `p` responde a la búsqueda `q`: solapamiento + nombre exacto + popularidad."""
+    qt = tokens(q, modifiers=True)
+    pt = tokens(p.name, p.brand, *p.aliases, modifiers=True)
+    overlap = len(qt & pt) / len(qt) if qt else 0.0
+    exact = 1.0 if norm(q) in {norm(p.name), *map(norm, p.aliases)} else 0.0
+    return 2 * overlap + exact + 0.3 * min(1.0, math.log10(1 + p.popularity) / 4)
+
+
 def similarity(orig, cand) -> float:
     """0-1: qué tanto respeta el antojo (misma subcategoría + mismas palabras clave de sabor/tipo)."""
     ot = [t for t in orig.categories if t not in GENERIC_TAGS]
