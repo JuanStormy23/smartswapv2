@@ -11,17 +11,84 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;600;700&display=swap" rel="stylesheet">
     <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
     <link rel="apple-touch-icon" href="/static/icon-192.png">
     <link rel="manifest" href="/manifest.json">
-    <link rel="stylesheet" href="/static/style.css?v=8">
-    <script src="/static/app.js?v=5" defer></script>
+    <script>
+        // Aplica tema/paleta antes del primer pintado para evitar el destello.
+        (() => { try {
+            const t = localStorage.getItem("smartswap-theme");
+            if (t === "dark" || t === "light") document.documentElement.dataset.theme = t;
+            const p = localStorage.getItem("smartswap-palette");
+            if (p && p !== "sage") document.documentElement.dataset.palette = p;
+        } catch (e) {} })();
+    </script>
+    <link rel="stylesheet" href="/static/style.css?v=9">
+    <script src="/static/app.js?v=9" defer></script>
 </head>
 <body>
     <a class="skip-link" href="#main">Saltar al contenido principal</a>
 
-    <header class="hero">
+    {% macro score_badges(p) %}
+        {% if p.nutriscore %}<span class="score-badge ns-{{ p.nutriscore }}">Nutri-Score {{ p.nutriscore }}</span>{% endif %}
+        {% if p.nova %}<span class="score-badge nova-badge">NOVA {{ p.nova }}</span>{% endif %}
+    {% endmacro %}
+
+    {% macro nutri_row(label, value, unit, better=false) %}
+        <div class="nutri-row{% if better %} is-better{% endif %}">
+            <dt>{{ label }}</dt>
+            <dd>{{ value | num }}{% if value is not none %} {{ unit }}{% endif %}{% if better %}<span class="better-flag" aria-hidden="true">✓</span><span class="sr-only">mejor que tu producto</span>{% endif %}</dd>
+        </div>
+    {% endmacro %}
+
+    {% macro nutri_list(p, orig=None) %}
+        {% set o = orig.per100 if orig else none %}
+        {% set sodium = ((p.per100.sodium * 1000) | round(0) | int) if p.per100.sodium is not none else none %}
+        {% set o_sodium = orig.per100.sodium if orig else none %}
+        <dl class="nutri-list">
+            {{ nutri_row("Calorías", p.per100.kcal, "kcal", o and p.per100.kcal is not none and o.kcal is not none and p.per100.kcal < o.kcal) }}
+            {{ nutri_row("Azúcar", p.per100.sugar, "g", o and p.per100.sugar is not none and o.sugar is not none and p.per100.sugar < o.sugar) }}
+            {{ nutri_row("Grasa saturada", p.per100.sat_fat, "g", o and p.per100.sat_fat is not none and o.sat_fat is not none and p.per100.sat_fat < o.sat_fat) }}
+            {{ nutri_row("Sodio", sodium, "mg", o and p.per100.sodium is not none and o_sodium is not none and p.per100.sodium < o_sodium) }}
+            {{ nutri_row("Fibra", p.per100.fiber, "g", o and p.per100.fiber is not none and o.fiber is not none and p.per100.fiber > o.fiber) }}
+            {{ nutri_row("Proteína", p.per100.protein, "g", o and p.per100.protein is not none and o.protein is not none and p.per100.protein > o.protein) }}
+        </dl>
+    {% endmacro %}
+
+    {% macro product_card(p, role, best=false, orig=None, delay=1) %}
+        <article class="m3-card{% if best %} best{% endif %} card-enter-{{ delay }}">
+            <div class="card-head">
+                <span class="m3-role-tag{% if best %} best-tag{% endif %}">
+                    {% if best %}<svg class="star-pop" viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M12 2l2.6 5.3 5.9.8-4.3 4.2 1 5.9L12 15.4 6.8 18.2l1-5.9L3.5 8.1l5.9-.8z"/></svg>{% endif %}
+                    {{ role }}
+                </span>
+                <div class="score-pills">{{ score_badges(p) }}</div>
+            </div>
+            <h2 class="card-title">{{ p.name }}</h2>
+            <div class="muted card-brand">{{ p.brand or "Marca no especificada" }}</div>
+            {% if p.image %}
+            <div class="img-stage">
+                <img src="{{ p.image }}" alt="{{ p.name }}" width="200" height="200" loading="lazy" decoding="async">
+            </div>
+            {% endif %}
+            {{ nutri_list(p, orig) }}
+        </article>
+    {% endmacro %}
+
+    {% macro delta_bar(label, before, after, unit) %}
+        {% if before is not none and after is not none and before > 0 and after < before %}
+        {% set pct = (((before - after) / before) * 100) | round(0) | int %}
+        {% set bw = ([((after / before) * 100) | round(0) | int, 3] | max) %}
+        <div class="delta-bar">
+            <div class="delta-meta"><span>{{ label }}</span><span>{{ before | num }} {{ unit }} → {{ after | num }} {{ unit }} · −{{ pct }}%</span></div>
+            <div class="bar-row" aria-hidden="true"><span class="bar bar-before" style="width:100%"></span></div>
+            <div class="bar-row" aria-hidden="true"><span class="bar bar-after" style="width:{{ bw }}%"></span></div>
+        </div>
+        {% endif %}
+    {% endmacro %}
+
+    <header class="hero{% if result %} hero-results{% endif %}">
         <div class="hero-top">
             <div class="brand-cluster">
                 <div class="brand-emblem" aria-hidden="true">
@@ -90,7 +157,7 @@
             </div>
 
             <div class="subbar-row">
-                <button type="button" id="country-trigger" class="country-pill-btn ripple-target" aria-haspopup="dialog" aria-controls="country-modal">
+                <button type="button" id="country-trigger" class="country-pill-btn ripple-target" aria-haspopup="dialog" aria-controls="country-modal" aria-expanded="false">
                     <span class="country-flag" id="country-flag">{{ country_info.flag }}</span>
                     <span class="country-copy">
                         <span class="country-kicker">Verificador de país</span>
@@ -121,7 +188,7 @@
                         <span>Alérgenos, dieta y porción</span>
                     </span>
                     <span class="filters-badge" id="filters-badge">
-                        {% set active_count = (avoid_checked | length) + (1 if diet else 0) + (1 if serving else 0) %}
+                        {% set active_count = (avoid_checked | length) + (1 if diet else 0) + (1 if serving else 0) + (1 if freq and freq != "3" else 0) %}
                         {% if active_count > 0 %}{{ active_count }} activo{% if active_count != 1 %}s{% endif %}{% else %}Opcional{% endif %}
                     </span>
                 </summary>
@@ -164,14 +231,14 @@
     </header>
 
     <!-- Selector de país con buscador -->
-    <div id="country-modal" class="m3-dialog-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="country-dialog-title">
-        <div class="m3-dialog country-dialog">
+    <div id="country-modal" class="m3-dialog-backdrop" hidden>
+        <div class="m3-dialog country-dialog" role="dialog" aria-modal="true" aria-labelledby="country-dialog-title">
             <div class="scanner-head">
                 <div>
                     <h2 id="country-dialog-title">Selecciona tu país</h2>
                     <p class="muted dialog-sub">Solo te mostraremos alternativas disponibles en ese país.</p>
                 </div>
-                <button type="button" id="country-close" class="icon-btn" aria-label="Cerrar selector de país">✕</button>
+                <button type="button" id="country-close" class="icon-btn" aria-label="Cerrar selector de país"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
             </div>
             <div class="m3-searchbar country-searchbar">
                 <svg class="search-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -179,13 +246,12 @@
                 </svg>
                 <input type="search" id="country-search" placeholder="Buscar país (ej. Colombia, México, España)…" autocomplete="off" aria-label="Buscar país">
             </div>
-            <div id="country-list" class="country-list" role="listbox" aria-label="Lista de países">
+            <div id="country-list" class="country-list" role="group" aria-label="Lista de países">
                 {% for slug, name, flag, _aliases in countries %}
                 <button
                     type="button"
                     class="m3-country-option ripple-target {% if slug == country %}is-selected{% endif %}"
-                    role="option"
-                    aria-selected="{{ 'true' if slug == country else 'false' }}"
+                    aria-pressed="{{ 'true' if slug == country else 'false' }}"
                     data-slug="{{ slug }}"
                     data-name="{{ name }}"
                     data-flag="{{ flag }}"
@@ -205,18 +271,19 @@
     </div>
 
     <!-- Escáner de código de barras -->
-    <div id="scanner-modal" class="m3-dialog-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="scanner-title">
-        <div class="m3-dialog">
+    <div id="scanner-modal" class="m3-dialog-backdrop" hidden>
+        <div class="m3-dialog" role="dialog" aria-modal="true" aria-labelledby="scanner-title">
             <div class="scanner-head">
                 <h2 id="scanner-title">Escanear código de barras</h2>
-                <button type="button" id="scanner-close" class="icon-btn" aria-label="Cerrar escáner">✕</button>
+                <button type="button" id="scanner-close" class="icon-btn" aria-label="Cerrar escáner"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
             </div>
             <video id="scanner-video" autoplay playsinline muted></video>
             <p class="muted" id="scanner-status">Apunta la cámara al código de barras del producto.</p>
         </div>
     </div>
 
-    <main id="main" aria-live="polite">
+    <main id="main">
+        <p id="search-status" class="sr-only" role="status" aria-live="polite"></p>
         <div id="loading-box" class="loading-box" hidden>
             <svg class="m3-wavy-svg" viewBox="0 0 240 14" preserveAspectRatio="none" aria-hidden="true">
                 <path class="m3-wavy-path" d="M0 7 Q 10 1, 20 7 T 40 7 T 60 7 T 80 7 T 100 7 T 120 7 T 140 7 T 160 7 T 180 7 T 200 7 T 220 7 T 240 7"/>
@@ -233,10 +300,17 @@
                 <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
             </svg>
             <span>{{ error }}</span>
+            <a class="error-reset" href="/">Limpiar búsqueda</a>
         </div>
         {% elif not result %}
             {% if q or code %}
-            <div class="m3-tonal-banner">No encontré el producto. Prueba con otro nombre o código de barras.</div>
+            <div class="m3-tonal-banner banner-empty">
+                <p>No encontré el producto. Prueba con otro nombre o código de barras.</p>
+                <div class="banner-actions">
+                    <a href="/?q={{ (q or code) | urlencode }}&country=all">Buscar en todos los países</a>
+                    <a href="/">Empezar de nuevo</a>
+                </div>
+            </div>
             {% else %}
             <section class="hero-landing" aria-label="Bienvenido a SmartSwap">
                 <div class="hero-landing-copy">
@@ -308,7 +382,7 @@
                     <span class="trust-label">Nivel de procesamiento</span>
                 </div>
                 <div class="trust-item">
-                    <span class="trust-num">8 alérgenos</span>
+                    <span class="trust-num">14 alérgenos</span>
                     <span class="trust-label">Filtrado seguro</span>
                 </div>
             </section>
@@ -322,114 +396,60 @@
             </ul>
             {% endif %}
 
-            <div class="grid">
-                <!-- Producto original -->
-                <article class="m3-card card-enter-1">
-                    <div class="card-head">
-                        <span class="m3-role-tag">Tu producto</span>
-                        <div class="score-pills">
-                            {% if result.original.nutriscore %}
-                            <span class="score-badge ns-{{ result.original.nutriscore }}">Nutri-Score {{ result.original.nutriscore }}</span>
-                            {% endif %}
-                            {% if result.original.nova %}
-                            <span class="score-badge nova-badge">NOVA {{ result.original.nova }}</span>
-                            {% endif %}
-                        </div>
-                    </div>
-                    <h2 class="card-title">{{ result.original.name }}</h2>
-                    <div class="muted card-brand">{{ result.original.brand or "Marca no especificada" }}</div>
-                    {% if result.original.image %}
-                    <div class="img-stage">
-                        <img src="{{ result.original.image }}" alt="{{ result.original.name }}" loading="lazy">
-                    </div>
-                    {% endif %}
-                    <dl class="nutri-list">
-                        <div class="nutri-row"><dt>Calorías</dt><dd>{{ result.original.per100.kcal if result.original.per100.kcal is not none else "—" }} kcal</dd></div>
-                        <div class="nutri-row"><dt>Azúcar</dt><dd>{{ result.original.per100.sugar if result.original.per100.sugar is not none else "—" }} g</dd></div>
-                        <div class="nutri-row"><dt>Grasa saturada</dt><dd>{{ result.original.per100.sat_fat if result.original.per100.sat_fat is not none else "—" }} g</dd></div>
-                        <div class="nutri-row"><dt>Sodio</dt><dd>{{ "—" if result.original.per100.sodium is none else ((result.original.per100.sodium * 1000) | round(0) | int) }} mg</dd></div>
-                        <div class="nutri-row"><dt>Fibra</dt><dd>{{ result.original.per100.fiber if result.original.per100.fiber is not none else "—" }} g</dd></div>
-                        <div class="nutri-row"><dt>Proteína</dt><dd>{{ result.original.per100.protein if result.original.per100.protein is not none else "—" }} g</dd></div>
-                    </dl>
-                </article>
-
-                {% if result.alternative %}
-                <!-- Mejor alternativa -->
-                <article class="m3-card best card-enter-2">
-                    <div class="card-head">
-                        <span class="m3-role-tag best-tag">
-                            <svg class="star-pop" viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M12 2l2.6 5.3 5.9.8-4.3 4.2 1 5.9L12 15.4 6.8 18.2l1-5.9L3.5 8.1l5.9-.8z"/></svg>
-                            Mejor alternativa
-                        </span>
-                        <div class="score-pills">
-                            {% if result.alternative.nutriscore %}
-                            <span class="score-badge ns-{{ result.alternative.nutriscore }}">Nutri-Score {{ result.alternative.nutriscore }}</span>
-                            {% endif %}
-                            {% if result.alternative.nova %}
-                            <span class="score-badge nova-badge">NOVA {{ result.alternative.nova }}</span>
-                            {% endif %}
-                        </div>
-                    </div>
-                    <h2 class="card-title">{{ result.alternative.name }}</h2>
-                    <div class="muted card-brand">{{ result.alternative.brand or "Marca no especificada" }}</div>
-                    {% if result.alternative.image %}
-                    <div class="img-stage">
-                        <img src="{{ result.alternative.image }}" alt="{{ result.alternative.name }}" loading="lazy">
-                    </div>
-                    {% endif %}
-                    <dl class="nutri-list">
-                        <div class="nutri-row {% if result.original.per100.kcal is not none and result.alternative.per100.kcal is not none and result.alternative.per100.kcal < result.original.per100.kcal %}is-better{% endif %}">
-                            <dt>Calorías</dt>
-                            <dd>{{ result.alternative.per100.kcal if result.alternative.per100.kcal is not none else "—" }} kcal</dd>
-                        </div>
-                        <div class="nutri-row {% if result.original.per100.sugar is not none and result.alternative.per100.sugar is not none and result.alternative.per100.sugar < result.original.per100.sugar %}is-better{% endif %}">
-                            <dt>Azúcar</dt>
-                            <dd>{{ result.alternative.per100.sugar if result.alternative.per100.sugar is not none else "—" }} g</dd>
-                        </div>
-                        <div class="nutri-row {% if result.original.per100.sat_fat is not none and result.alternative.per100.sat_fat is not none and result.alternative.per100.sat_fat < result.original.per100.sat_fat %}is-better{% endif %}">
-                            <dt>Grasa saturada</dt>
-                            <dd>{{ result.alternative.per100.sat_fat if result.alternative.per100.sat_fat is not none else "—" }} g</dd>
-                        </div>
-                        <div class="nutri-row {% if result.original.per100.sodium is not none and result.alternative.per100.sodium is not none and result.alternative.per100.sodium < result.original.per100.sodium %}is-better{% endif %}">
-                            <dt>Sodio</dt>
-                            <dd>{{ "—" if result.alternative.per100.sodium is none else ((result.alternative.per100.sodium * 1000) | round(0) | int) }} mg</dd>
-                        </div>
-                        <div class="nutri-row {% if result.original.per100.fiber is not none and result.alternative.per100.fiber is not none and result.alternative.per100.fiber > result.original.per100.fiber %}is-better{% endif %}">
-                            <dt>Fibra</dt>
-                            <dd>{{ result.alternative.per100.fiber if result.alternative.per100.fiber is not none else "—" }} g</dd>
-                        </div>
-                        <div class="nutri-row {% if result.original.per100.protein is not none and result.alternative.per100.protein is not none and result.alternative.per100.protein > result.original.per100.protein %}is-better{% endif %}">
-                            <dt>Proteína</dt>
-                            <dd>{{ result.alternative.per100.protein if result.alternative.per100.protein is not none else "—" }} g</dd>
-                        </div>
-                    </dl>
-                </article>
-                {% endif %}
-            </div>
-
-            {% if not result.alternative and result.message %}
-            <div class="m3-tonal-banner">{{ result.message }}</div>
-            {% endif %}
-
             {% if result.alternative %}
-            <div class="chips-row">
-                {% if result.deltas and result.deltas.sugar is not none and result.deltas.sugar > 0 %}
-                <span class="m3-stat-chip">−{{ result.deltas.sugar }} g de azúcar</span>
-                {% endif %}
-                {% if result.deltas and result.deltas.kcal is not none and result.deltas.kcal > 0 %}
-                <span class="m3-stat-chip">−{{ result.deltas.kcal }} kcal</span>
-                {% endif %}
-                {% if result.deltas and result.deltas.sat_fat is not none and result.deltas.sat_fat > 0 %}
-                <span class="m3-stat-chip">−{{ result.deltas.sat_fat }} g grasa sat.</span>
-                {% endif %}
-                <button type="button" id="share-btn" class="m3-btn-tonal ripple-target">
-                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/>
-                        <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>
-                    </svg>
-                    <span>Compartir</span>
-                </button>
+            <div class="results-layout">
+                <section class="summary-card">
+                    <span class="m3-role-tag best-tag">Veredicto</span>
+                    <p class="reason">{{ result.reason }}</p>
+
+                    {% set o = result.original.per100 %}
+                    {% set a = result.alternative.per100 %}
+                    {% if (o.kcal and a.kcal is not none and a.kcal < o.kcal) or (o.sugar and a.sugar is not none and a.sugar < o.sugar) or (o.sat_fat and a.sat_fat is not none and a.sat_fat < o.sat_fat) %}
+                    <div class="delta-bars" role="group" aria-label="Mejora por nutriente">
+                        {{ delta_bar("Calorías", o.kcal, a.kcal, "kcal") }}
+                        {{ delta_bar("Azúcar", o.sugar, a.sugar, "g") }}
+                        {{ delta_bar("Grasa saturada", o.sat_fat, a.sat_fat, "g") }}
+                    </div>
+                    {% endif %}
+
+                    <p class="muted meta-line">
+                        Similitud: {{ result.similarity }} · Confianza: {{ result.confidence }} · Perfil: {{ profile_es.get(result.profile, result.profile) }} · Elegido por {{ 'IA' if result.source == 'ia' else 'puntaje nutricional' }} · por 100 g/ml · País: {{ result.country_name or country_info.name }}
+                    </p>
+                    <details class="glossary">
+                        <summary>¿Qué significan estos datos?</summary>
+                        <p><strong>Similitud</strong> indica qué tanto se parece al antojo original; <strong>confianza</strong>, la calidad de los datos. <strong>Nutri-Score</strong> resume la calidad nutricional (A mejor, E peor) y <strong>NOVA</strong> el grado de procesamiento (4 es ultraprocesado). Los valores son por 100 g/ml para comparar productos distintos.</p>
+                    </details>
+                    <div class="summary-actions">
+                        <button type="button" id="share-btn" class="m3-btn-tonal ripple-target">
+                            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/>
+                                <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>
+                            </svg>
+                            <span>Compartir</span>
+                        </button>
+                    </div>
+                </section>
+
+                <div class="grid grid-vs">
+                    {{ product_card(result.original, "Tu producto", delay=1) }}
+                    {{ product_card(result.alternative, "Mejor alternativa", best=true, orig=result.original, delay=2) }}
+                </div>
             </div>
+            {% else %}
+            <div class="grid">
+                {{ product_card(result.original, "Tu producto", delay=1) }}
+            </div>
+            {% if result.message %}
+            <div class="m3-tonal-banner banner-empty">
+                <p>{{ result.message }}</p>
+                <div class="banner-actions">
+                    <a href="/?q={{ (q or code) | urlencode }}&country=all">Buscar en todos los países</a>
+                    <a href="/?q={{ (q or code) | urlencode }}&country={{ country | urlencode }}">Quitar filtros</a>
+                    <a href="/">Empezar de nuevo</a>
+                </div>
+            </div>
+            {% endif %}
+            {% endif %}
 
             {% if result.impact %}
             <section class="impact-bento" aria-label="Impacto mensual estimado">
@@ -453,41 +473,23 @@
             </section>
             {% endif %}
 
-            <section class="summary-card">
-                <p class="reason">{{ result.reason }}</p>
-
-                {% if result.explain %}
-                <div class="explain-pills">
-                    {% for e in result.explain %}
-                    <div class="explain-item">
-                        <span class="explain-name">{{ e.nutriente }}</span>
-                        <span class="explain-val">{{ e.antes }} → {{ e.despues }} {{ e.unidad or "" }}</span>
-                    </div>
-                    {% endfor %}
-                </div>
-                {% endif %}
-
-                <p class="muted meta-line">
-                    Similitud: {{ result.similarity }} · Confianza: {{ result.confidence }} · Perfil: {{ profile_es.get(result.profile, result.profile) }} · Elegido por {{ 'IA' if result.source == 'ia' else 'puntaje nutricional' }} · por 100 g/ml · País: {{ result.country_name or country_info.name }}
-                </p>
-            </section>
-
             {% if result.others %}
             <section class="others-section">
                 <h3>Otras opciones</h3>
-                <div class="m3-grouped-list">
+                <ul class="m3-grouped-list">
                     {% for o in result.others %}
-                    <div class="m3-list-item ripple-target">
-                        <div class="list-item-main">
-                            <strong>{{ o.name }}</strong>
-                            <span class="muted">{{ o.brand or "Sin marca" }}</span>
-                        </div>
-                        <span class="other-sim">Similitud {{ ((o.similarity or 0) * 100) | round(0) | int }}%</span>
-                    </div>
+                    <li>
+                        <a class="m3-list-item" href="/?q={{ o.name | urlencode }}&code={{ o.id | urlencode }}&country={{ country | urlencode }}{% for a in avoid_checked %}&avoid={{ a | urlencode }}{% endfor %}{% if diet %}&diet={{ diet | urlencode }}{% endif %}{% if serving %}&serving={{ serving | urlencode }}{% endif %}{% if freq %}&freq={{ freq | urlencode }}{% endif %}" aria-label="Elegir {{ o.name }} como alternativa">
+                            <div class="list-item-main">
+                                <strong>{{ o.name }}</strong>
+                                <span class="muted">{{ o.brand or "Sin marca" }}</span>
+                            </div>
+                            <span class="other-sim">Elegir · {{ ((o.similarity or 0) * 100) | round(0) | int }}%</span>
+                        </a>
+                    </li>
                     {% endfor %}
-                </div>
+                </ul>
             </section>
-            {% endif %}
             {% endif %}
 
             {% if result.matches %}
