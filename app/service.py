@@ -7,24 +7,66 @@ from .ai import choose_with_ai
 from .countries import country_info, matches_country, normalize_country
 from .prefs import Prefs
 from .quality import validate
-from .scoring import assess, confidence, deltas, has_core, profile_for
+from .scoring import assess, confidence, deltas, profile_for
 
 MARGIN = 0.08   # la IA solo puede elegir entre candidatos a este margen del mejor
 LABELS = {"sugar": ("Azúcar", "g"), "kcal": ("Calorías", "kcal"), "sat_fat": ("Grasa saturada", "g"),
           "sodium": ("Sodio", "mg"), "protein": ("Proteína", "g"), "fiber": ("Fibra", "g")}
+DISPLAY = ("kcal", "sugar", "sat_fat", "sodium", "fiber", "protein")
+LOWER = {"sugar", "kcal", "sat_fat", "sodium"}
+CRITERIA = {"balanced": None, "sugar": "sugar", "kcal": "kcal", "sodium": "sodium",
+            "sat_fat": "sat_fat", "protein": "protein", "fiber": "fiber"}
+SOURCE_NAMES = {"off": "Open Food Facts", "usda": "USDA FoodData Central"}
+
+
+def _view(p, k):
+    """Valor visible: el sodio se muestra en mg (en el modelo va en gramos)."""
+    v = getattr(p.per100, k)
+    return None if v is None else round(v * 1000, 1) if k == "sodium" else v
+
+
+def _row(k, o, a):
+    ov, av = _view(o, k), _view(a, k)
+    pct = round((av - ov) / ov * 100) if ov not in (None, 0) and av is not None else None
+    return {"nutriente": LABELS[k][0], "antes": ov, "despues": av, "unidad": LABELS[k][1],
+            "cambio_pct": pct, "fuente_antes": SOURCE_NAMES.get(o.source or "", "Fuente no especificada"),
+            "fuente_despues": SOURCE_NAMES.get(a.source or "", "Fuente no especificada")}
 
 
 def _explain(orig, alt) -> list:
-    """Los componentes que más explican la mejora, con el valor antes/después."""
+    """Los componentes que más explican la mejora, con el valor antes/después y su fuente."""
     out = []
     for k, w in sorted(alt.contribs.items(), key=lambda kv: kv[1], reverse=True):
         if w < 0.03:
             continue
         if k in LABELS:
-            o, a = getattr(orig.per100, k), getattr(alt.per100, k)
-            f = 1000 if k == "sodium" else 1
-            out.append({"nutriente": LABELS[k][0], "antes": round(o * f, 1), "despues": round(a * f, 1),
-                        "unidad": LABELS[k][1], "aporte": w})
+            out.append({**_row(k, orig, alt), "aporte": w})
+        elif k == "nova":
+            out.append({"nutriente": "Procesamiento (NOVA)", "antes": orig.nova, "despues": alt.nova, "unidad": "", "aporte": w})
+        elif k == "nutriscore":
+            out.append({"nutriente": "Nutri-Score", "antes": orig.nutriscore, "despues": alt.nutriscore, "unidad": "", "aporte": w})
+    return out[:4]
+
+
+def _tradeoffs(orig, alt) -> list:
+    """Nutrientes visibles que empeoran con el cambio: se cuentan, no se esconden."""
+    return [{**_row(k, orig, alt), "clave": k} for k in DISPLAY
+            if k in LOWER and _view(orig, k) is not None and _view(alt, k) is not None
+            and _view(alt, k) > _view(orig, k)]
+
+
+def _missing(p) -> list:
+    return [LABELS[k][0] for k in DISPLAY if getattr(p.per100, k) is None]
+
+
+def _explain(orig, alt) -> list:
+    """Los componentes que más explican la mejora, con el valor antes/después y su fuente."""
+    out = []
+    for k, w in sorted(alt.contribs.items(), key=lambda kv: kv[1], reverse=True):
+        if w < 0.03:
+            continue
+        if k in LABELS:
+            out.append({**_row(k, orig, alt), "aporte": w})
         elif k == "nova":
             out.append({"nutriente": "Procesamiento (NOVA)", "antes": orig.nova, "despues": alt.nova, "unidad": "", "aporte": w})
         elif k == "nutriscore":
@@ -44,7 +86,7 @@ def _impact(orig, alt, serving, freq):
     return {"porcion": s, "veces_por_semana": freq, "azucar_g_mes": sugar, "cucharaditas_mes": round(sugar / 4), "kcal_mes": kcal}
 
 
-def run_swap(off, q, prefs=Prefs(), code=None, serving=None, freq=3.0, country_tag="", strict_country: bool = True):
+def run_swap(off, q, prefs=Prefs(), code=None, serving=None, freq=3.0, country_tag="", strict_country: bool = True, criterion="balanced"):
     active_country = normalize_country(country_tag)
     budget = [int(os.getenv("OFF_CALL_BUDGET", "4"))]   # techo de red por búsqueda; evita ráfagas
     orig, matches, degraded = off.find_product(q, code, country=active_country, budget=budget)
@@ -68,8 +110,6 @@ def run_swap(off, q, prefs=Prefs(), code=None, serving=None, freq=3.0, country_t
         )
     if not orig.trusted:
         warnings.append("Los datos del producto original parecen inconsistentes; compara con la etiqueta.")
-    elif not has_core(orig, prof):
-        warnings.append("Al producto original le faltan datos nutricionales; la comparación es parcial.")
     if degraded:
         warnings.append("Las bases de datos abiertas no respondieron: se usó la copia local, que puede estar desactualizada.")
     if orig.source == "usda":
@@ -84,18 +124,41 @@ def run_swap(off, q, prefs=Prefs(), code=None, serving=None, freq=3.0, country_t
         "country": active_country,
         "country_name": c_info["name"],
         "matches": [{"id": m.id, "name": m.name, "brand": m.brand} for m in matches],
+        "criterion": criterion if criterion in CRITERIA else "balanced",
+        "missing": {"original": _missing(orig)},
+        "provenance": {"original": SOURCE_NAMES.get(orig.source or "", "Fuente no especificada")},
     }
+    focus = CRITERIA.get(criterion)   # nutriente prioritario; None = equilibrado
 
-    ranked = sorted(cands, key=lambda c: c.utility, reverse=True)[:5]
+    # Sin los datos centrales (o con datos inconsistentes) no hay ganador:
+    # mejor decirlo que recomendar a ciegas.
+    needed = list(prof["core"]) + ([focus] if focus and focus not in prof["core"] else [])
+    lacks = [LABELS[k][0] for k in needed if getattr(orig.per100, k) is None]
+    if lacks or not orig.trusted:
+        why = ("los datos del producto original parecen inconsistentes" if not orig.trusted
+               else "a tu producto le faltan datos de " + ", ".join(lacks))
+        return {**base, "alternative": None, "others": [],
+                "message": f"No hay información suficiente para decidir: {why}. Sin esos valores, cualquier ganador sería una suposición."}
+
+    pool = [c for c in cands if focus is None or getattr(c.per100, focus) is not None]
+    if focus:
+        def gain(c):
+            o, a = getattr(orig.per100, focus), getattr(c.per100, focus)
+            return (o - a) if focus in LOWER else (a - o)
+        ranked = sorted(pool, key=lambda c: (gain(c), c.utility or 0), reverse=True)[:5]
+    else:
+        ranked = sorted(pool, key=lambda c: c.utility, reverse=True)[:5]
     if not ranked:
         empty_msg = (
+            f"Ningún candidato parecido tiene dato de {LABELS[focus][0].lower()}: no hay información suficiente para decidir con ese criterio."
+            if focus and cands else
             f"No encontré una alternativa suficientemente parecida y claramente mejor disponible en {c_info['name']}."
             if active_country
             else "No encontré una alternativa suficientemente parecida y claramente mejor. Es mejor no cambiarte a algo que no respete tu antojo."
         )
         return {**base, "alternative": None, "others": [], "message": empty_msg}
     shortlist = [c for c in ranked if c.utility >= ranked[0].utility - MARGIN][:5]
-    ai = choose_with_ai(orig, shortlist, off.store) if len(shortlist) > 1 else None
+    ai = choose_with_ai(orig, shortlist, off.store) if len(shortlist) > 1 and not focus else None
     best = next((c for c in shortlist if ai and c.id == str(ai["producto_recomendado_id"])), ranked[0])
     explain = _explain(orig, best)
     if best.level > 0:
@@ -104,8 +167,15 @@ def run_swap(off, q, prefs=Prefs(), code=None, serving=None, freq=3.0, country_t
         warnings.append(f"No está confirmado como vendido en {c_info['name']}.")
     auto = "Misma subcategoría con " + ", ".join(
         f'{e["nutriente"].lower()} {e["antes"]}→{e["despues"]} {e["unidad"]}'.strip() for e in explain[:2]) + " por cada 100 g/ml."
+    if focus:
+        fr = _row(focus, orig, best)
+        auto = (f"Priorizando {LABELS[focus][0].lower()}: {fr['antes']}→{fr['despues']} {fr['unidad']}".strip()
+                + f" ({fr['cambio_pct']}%) por cada 100 g/ml. " + auto[0].lower() + auto[1:])
     return {**base, "alternative": best.to_dict(), "others": [c.to_dict() for c in ranked if c is not best][:2],
-            "deltas": deltas(orig, best), "explain": explain, "impact": _impact(orig, best, serving, freq),
+            "deltas": deltas(orig, best), "explain": explain, "tradeoffs": _tradeoffs(orig, best),
+            "missing": {**base["missing"], "alternative": _missing(best)},
+            "provenance": {**base["provenance"], "alternative": SOURCE_NAMES.get(best.source or "", "Fuente no especificada")},
+            "impact": _impact(orig, best, serving, freq),
             "reason": (ai or {}).get("razon_corta") or auto,
             "similarity": "Alto" if best.similarity >= 0.85 else "Medio", "confidence": confidence(best),
             "source": "ia" if ai else "scoring"}

@@ -131,9 +131,9 @@ def _resolve_country(country: Optional[str]) -> str:
     return normalize_country(country)
 
 
-def _swap(q, code, avoid, diet, serving, freq, country: Optional[str] = None):
+def _swap(q, code, avoid, diet, serving, freq, country: Optional[str] = None, criterion: str = "balanced"):
     active_country = _resolve_country(country)
-    return run_swap(off, q, _prefs(avoid, diet), code or None, serving, freq, active_country)
+    return run_swap(off, q, _prefs(avoid, diet), code or None, serving, freq, active_country, criterion=criterion)
 
 
 def _num(s, default=None):
@@ -153,6 +153,7 @@ def render_page(
     serving: str = "",
     freq: str = "3",
     country: Optional[str] = None,
+    criterion: str = "balanced",
 ) -> str:
     active_country = _resolve_country(country)
     c_info = country_info(active_country)
@@ -167,6 +168,7 @@ def render_page(
         diet=diet if diet in ("vegan", "vegetarian") else "",
         serving=serving or "",
         freq=freq or "3",
+        criterion=criterion if criterion in ("balanced", "sugar", "kcal", "sodium", "sat_fat", "protein", "fiber") else "balanced",
         country=active_country or "all",
         country_info=c_info,
         countries=COUNTRIES,
@@ -205,6 +207,7 @@ def home(
     serving: str = "",
     freq: str = "3",
     country: Optional[str] = Query(default=None, max_length=60),
+    criterion: str = Query("balanced", pattern="^(balanced|sugar|kcal|sodium|sat_fat|protein|fiber)$"),
 ):
     result = None
     error = None
@@ -218,7 +221,7 @@ def home(
         fr = _num(freq, 3.0)
         fr = min(max(fr, 0.0), 50.0)
         try:
-            result = _swap(q or code, code, avoid, diet, sv, fr, country)
+            result = _swap(q or code, code, avoid, diet, sv, fr, country, criterion)
         except (LookupError, OFFError) as e:
             error = str(e)
 
@@ -233,6 +236,7 @@ def home(
             serving=serving,
             freq=freq,
             country=country,
+            criterion=criterion,
         )
     )
 
@@ -247,13 +251,14 @@ def api_swap(
     serving: Optional[float] = Query(None, ge=1, le=5000),
     freq: float = Query(3.0, ge=0, le=50),
     country: Optional[str] = Query(default=None, max_length=60),
+    criterion: str = Query("balanced", pattern="^(balanced|sugar|kcal|sodium|sat_fat|protein|fiber)$"),
 ):
     q = q.strip()
     if len(q) < 2 and len(code) < 8:
         raise HTTPException(422, "Ingresa al menos 2 caracteres o un código de barras válido.")
     _check_rate(request)
     try:
-        return _swap(q or code, code, avoid, diet, serving, freq, country)
+        return _swap(q or code, code, avoid, diet, serving, freq, country, criterion)
     except LookupError as e:
         raise HTTPException(404, str(e))
     except OFFError as e:
