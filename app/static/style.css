@@ -2126,3 +2126,21 @@ li:last-child > .m3-list-item {
     grid-template-columns: 1fr;
   }
 }
+
+/* ======== RIGOR DE DATOS: unidades, explicación, fuentes ======== */
+.unit-toggle { display: flex; gap: .5rem; margin: .75rem 0 1rem; }
+.unit-toggle button {
+  font: inherit; font-size: .85rem; padding: .4rem .8rem; border-radius: 999px;
+  border: 1px solid var(--md-outline-variant); background: transparent;
+  color: var(--md-on-surface-variant); cursor: pointer;
+}
+.unit-toggle button[aria-pressed="true"] {
+  background: var(--md-primary-container); color: var(--md-on-primary-container);
+  border-color: transparent; font-weight: 700;
+}
+.why-wins, .tradeoffs { margin: 0 0 1rem; }
+.why-wins h3, .tradeoffs h3 { font-size: .95rem; margin: 0 0 .4rem; }
+.why-wins ul, .tradeoffs ul { margin: 0; padding-left: 1.2rem; }
+.tradeoffs { color: var(--md-on-surface-variant); }
+.missing-data { color: var(--md-on-surface-variant); font-style: italic; }
+.source-line { font-size: .8rem; color: var(--md-on-surface-variant); margin-top: .5rem; }

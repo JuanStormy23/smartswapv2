@@ -24,8 +24,8 @@
             if (p && p !== "sage") document.documentElement.dataset.palette = p;
         } catch (e) {} })();
     </script>
-    <link rel="stylesheet" href="/static/style.css?v=9">
-    <script src="/static/app.js?v=9" defer></script>
+    <link rel="stylesheet" href="/static/style.css?v=10">
+    <script src="/static/app.js?v=10" defer></script>
 </head>
 <body>
     <a class="skip-link" href="#main">Saltar al contenido principal</a>
@@ -35,10 +35,10 @@
         {% if p.nova %}<span class="score-badge nova-badge">NOVA {{ p.nova }}</span>{% endif %}
     {% endmacro %}
 
-    {% macro nutri_row(label, value, unit, better=false) %}
+    {% macro nutri_row(label, value, unit, better=false, source="", serving=None) %}
         <div class="nutri-row{% if better %} is-better{% endif %}">
             <dt>{{ label }}</dt>
-            <dd>{{ value | num }}{% if value is not none %} {{ unit }}{% endif %}{% if better %}<span class="better-flag" aria-hidden="true">✓</span><span class="sr-only">mejor que tu producto</span>{% endif %}</dd>
+            <dd>{% if value is none %}<span class="missing-data">— sin dato</span>{% else %}<span class="nutri-value" data-per100="{{ value }}" data-serving="{{ serving or '' }}">{{ value | num }}</span> {{ unit }}{% endif %}{% if better %}<span class="better-flag" aria-hidden="true">✓</span><span class="sr-only">mejor que tu producto</span>{% endif %}<span class="sr-only"> (fuente: {{ source }})</span></dd>
         </div>
     {% endmacro %}
 
@@ -46,13 +46,14 @@
         {% set o = orig.per100 if orig else none %}
         {% set sodium = ((p.per100.sodium * 1000) | round(0) | int) if p.per100.sodium is not none else none %}
         {% set o_sodium = orig.per100.sodium if orig else none %}
+        {% set src = {"off": "Open Food Facts", "usda": "USDA FoodData Central"}.get(p.source or "", "Fuente no especificada") %}
         <dl class="nutri-list">
-            {{ nutri_row("Calorías", p.per100.kcal, "kcal", o and p.per100.kcal is not none and o.kcal is not none and p.per100.kcal < o.kcal) }}
-            {{ nutri_row("Azúcar", p.per100.sugar, "g", o and p.per100.sugar is not none and o.sugar is not none and p.per100.sugar < o.sugar) }}
-            {{ nutri_row("Grasa saturada", p.per100.sat_fat, "g", o and p.per100.sat_fat is not none and o.sat_fat is not none and p.per100.sat_fat < o.sat_fat) }}
-            {{ nutri_row("Sodio", sodium, "mg", o and p.per100.sodium is not none and o_sodium is not none and p.per100.sodium < o_sodium) }}
-            {{ nutri_row("Fibra", p.per100.fiber, "g", o and p.per100.fiber is not none and o.fiber is not none and p.per100.fiber > o.fiber) }}
-            {{ nutri_row("Proteína", p.per100.protein, "g", o and p.per100.protein is not none and o.protein is not none and p.per100.protein > o.protein) }}
+            {{ nutri_row("Calorías", p.per100.kcal, "kcal", o and p.per100.kcal is not none and o.kcal is not none and p.per100.kcal < o.kcal, src, p.serving_g) }}
+            {{ nutri_row("Azúcar", p.per100.sugar, "g", o and p.per100.sugar is not none and o.sugar is not none and p.per100.sugar < o.sugar, src, p.serving_g) }}
+            {{ nutri_row("Grasa saturada", p.per100.sat_fat, "g", o and p.per100.sat_fat is not none and o.sat_fat is not none and p.per100.sat_fat < o.sat_fat, src, p.serving_g) }}
+            {{ nutri_row("Sodio", sodium, "mg", o and p.per100.sodium is not none and o_sodium is not none and p.per100.sodium < o_sodium, src, p.serving_g) }}
+            {{ nutri_row("Fibra", p.per100.fiber, "g", o and p.per100.fiber is not none and o.fiber is not none and p.per100.fiber > o.fiber, src, p.serving_g) }}
+            {{ nutri_row("Proteína", p.per100.protein, "g", o and p.per100.protein is not none and o.protein is not none and p.per100.protein > o.protein, src, p.serving_g) }}
         </dl>
     {% endmacro %}
 
@@ -73,6 +74,7 @@
             </div>
             {% endif %}
             {{ nutri_list(p, orig) }}
+            <p class="source-line">Fuente: {{ {"off": "Open Food Facts", "usda": "USDA FoodData Central"}.get(p.source or "", "Fuente no especificada (caché local)") }}{% if not p.serving_g %} · Sin porción declarada{% endif %}</p>
         </article>
     {% endmacro %}
 
@@ -179,16 +181,16 @@
                 </div>
             </div>
 
-            <details class="filters-box" {% if avoid_checked or diet or serving or (freq and freq != "3") %}open{% endif %}>
+            <details class="filters-box" {% if avoid_checked or diet or serving or (freq and freq != "3") or (criterion and criterion != "balanced") %}open{% endif %}>
                 <summary class="filters-summary">
                     <span class="filters-title-wrap">
                         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                             <line x1="4" y1="6" x2="20" y2="6"/><line x1="7" y1="12" x2="17" y2="12"/><line x1="10" y1="18" x2="14" y2="18"/>
                         </svg>
-                        <span>Alérgenos, dieta y porción</span>
+                        <span>Alérgenos, dieta y criterio</span>
                     </span>
                     <span class="filters-badge" id="filters-badge">
-                        {% set active_count = (avoid_checked | length) + (1 if diet else 0) + (1 if serving else 0) + (1 if freq and freq != "3" else 0) %}
+                        {% set active_count = (avoid_checked | length) + (1 if diet else 0) + (1 if serving else 0) + (1 if freq and freq != "3" else 0) + (1 if criterion and criterion != "balanced" else 0) %}
                         {% if active_count > 0 %}{{ active_count }} activo{% if active_count != 1 %}s{% endif %}{% else %}Opcional{% endif %}
                     </span>
                 </summary>
@@ -214,6 +216,14 @@
                                 <option value="" {% if not diet %}selected{% endif %}>Sin dieta específica</option>
                                 <option value="vegetarian" {% if diet == 'vegetarian' %}selected{% endif %}>Vegetariana</option>
                                 <option value="vegan" {% if diet == 'vegan' %}selected{% endif %}>Vegana</option>
+                            </select>
+                        </label>
+                        <label class="m3-field">
+                            <span>Lo que más te importa</span>
+                            <select name="criterion">
+                                {% for val, lbl in [("balanced","Equilibrado"),("sugar","Menos azúcar"),("kcal","Menos calorías"),("sodium","Menos sodio"),("sat_fat","Menos grasa saturada"),("protein","Más proteína"),("fiber","Más fibra")] %}
+                                <option value="{{ val }}" {% if criterion == val %}selected{% endif %}>{{ lbl }}</option>
+                                {% endfor %}
                             </select>
                         </label>
                         <label class="m3-field">
@@ -401,10 +411,37 @@
                 <section class="summary-card">
                     <span class="m3-role-tag best-tag">Veredicto</span>
                     <p class="reason">{{ result.reason }}</p>
+                    <div class="unit-toggle" role="group" aria-label="Unidad de los valores">
+                        <button type="button" data-unit-mode="100" aria-pressed="true">Por 100 g/ml</button>
+                        <button type="button" data-unit-mode="porcion" aria-pressed="false">Por porción</button>
+                    </div>
+                    {% if result.explain %}
+                    <div class="why-wins">
+                        <h3>Por qué gana</h3>
+                        <ul>
+                        {% for e in result.explain %}
+                            <li><strong>{{ e.nutriente }}:</strong> {{ e.antes | num }}{% if e.unidad %} {{ e.unidad }}{% endif %} → {{ e.despues | num }}{% if e.unidad %} {{ e.unidad }}{% endif %}{% if e.get("cambio_pct") is not none %} ({{ e.cambio_pct }}%){% endif %}{% if e.get("fuente_antes") %}<br><small class="muted">Fuentes: {{ e.fuente_antes }} → {{ e.fuente_despues }}</small>{% endif %}</li>
+                        {% endfor %}
+                        </ul>
+                    </div>
+                    {% endif %}
+                    {% if result.tradeoffs %}
+                    <div class="tradeoffs">
+                        <h3>A tener en cuenta</h3>
+                        <ul>
+                        {% for e in result.tradeoffs %}
+                            <li>{{ e.nutriente }} sube: {{ e.antes | num }} {{ e.unidad }} → {{ e.despues | num }} {{ e.unidad }}{% if e.get("cambio_pct") is not none %} (+{{ e.cambio_pct }}%){% endif %} por 100 g/ml.</li>
+                        {% endfor %}
+                        </ul>
+                    </div>
+                    {% endif %}
+                    {% if result.missing and result.missing.get("alternative") %}
+                    <p class="muted meta-line">Sin dato en la alternativa (no se contó como 0): {{ result.missing.alternative | join(", ") }}.</p>
+                    {% endif %}
 
                     {% set o = result.original.per100 %}
                     {% set a = result.alternative.per100 %}
-                    {% if (o.kcal and a.kcal is not none and a.kcal < o.kcal) or (o.sugar and a.sugar is not none and a.sugar < o.sugar) or (o.sat_fat and a.sat_fat is not none and a.sat_fat < o.sat_fat) %}
+                    {% if (o.kcal is not none and a.kcal is not none and a.kcal < o.kcal) or (o.sugar is not none and a.sugar is not none and a.sugar < o.sugar) or (o.sat_fat is not none and a.sat_fat is not none and a.sat_fat < o.sat_fat) %}
                     <div class="delta-bars" role="group" aria-label="Mejora por nutriente">
                         {{ delta_bar("Calorías", o.kcal, a.kcal, "kcal") }}
                         {{ delta_bar("Azúcar", o.sugar, a.sugar, "g") }}
@@ -479,7 +516,7 @@
                 <ul class="m3-grouped-list">
                     {% for o in result.others %}
                     <li>
-                        <a class="m3-list-item" href="/?q={{ o.name | urlencode }}&code={{ o.id | urlencode }}&country={{ country | urlencode }}{% for a in avoid_checked %}&avoid={{ a | urlencode }}{% endfor %}{% if diet %}&diet={{ diet | urlencode }}{% endif %}{% if serving %}&serving={{ serving | urlencode }}{% endif %}{% if freq %}&freq={{ freq | urlencode }}{% endif %}" aria-label="Elegir {{ o.name }} como alternativa">
+                        <a class="m3-list-item" href="/?q={{ o.name | urlencode }}&code={{ o.id | urlencode }}&country={{ country | urlencode }}{% for a in avoid_checked %}&avoid={{ a | urlencode }}{% endfor %}{% if diet %}&diet={{ diet | urlencode }}{% endif %}{% if serving %}&serving={{ serving | urlencode }}{% endif %}{% if freq %}&freq={{ freq | urlencode }}{% endif %}{% if criterion and criterion != "balanced" %}&criterion={{ criterion | urlencode }}{% endif %}" aria-label="Elegir {{ o.name }} como alternativa">
                             <div class="list-item-main">
                                 <strong>{{ o.name }}</strong>
                                 <span class="muted">{{ o.brand or "Sin marca" }}</span>
@@ -497,7 +534,7 @@
                 <h3>¿Buscabas otro producto similar?</h3>
                 <div class="matches-list">
                     {% for m in result.matches %}
-                    <a class="m3-assist-chip match-pill ripple-target" href="/?q={{ m.name | urlencode }}&code={{ m.id | urlencode }}&country={{ country | urlencode }}{% for a in avoid_checked %}&avoid={{ a | urlencode }}{% endfor %}{% if diet %}&diet={{ diet | urlencode }}{% endif %}{% if serving %}&serving={{ serving | urlencode }}{% endif %}{% if freq %}&freq={{ freq | urlencode }}{% endif %}">
+                    <a class="m3-assist-chip match-pill ripple-target" href="/?q={{ m.name | urlencode }}&code={{ m.id | urlencode }}&country={{ country | urlencode }}{% for a in avoid_checked %}&avoid={{ a | urlencode }}{% endfor %}{% if diet %}&diet={{ diet | urlencode }}{% endif %}{% if serving %}&serving={{ serving | urlencode }}{% endif %}{% if freq %}&freq={{ freq | urlencode }}{% endif %}{% if criterion and criterion != "balanced" %}&criterion={{ criterion | urlencode }}{% endif %}">
                         {{ m.name }}{% if m.brand %} · {{ m.brand }}{% endif %}
                     </a>
                     {% endfor %}

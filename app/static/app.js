@@ -278,13 +278,27 @@
     const diet = form.querySelector('select[name="diet"]')?.value ? 1 : 0;
     const serving = form.querySelector('input[name="serving"]')?.value.trim() ? 1 : 0;
     const freq = (form.querySelector('input[name="freq"]')?.value || "3") !== "3" ? 1 : 0;
-    const total = checks + diet + serving + freq;
+    const criterion = (form.querySelector('select[name="criterion"]')?.value || "balanced") !== "balanced" ? 1 : 0;
+    const total = checks + diet + serving + freq + criterion;
     badge.textContent = total > 0 ? `${total} activo${total === 1 ? "" : "s"}` : "Opcional";
   };
   if (form) {
     form.addEventListener("change", updateBadge);
     updateBadge();
   }
+
+  // 6b. Valores por 100 g/ml o por porción (cada producto usa su propia porción declarada)
+  const unitBtns = document.querySelectorAll("[data-unit-mode]");
+  const fmtEs = (v) => String(Math.round(v * 10) / 10).replace(".", ",");
+  unitBtns.forEach((btn) => btn.addEventListener("click", () => {
+    const mode = btn.dataset.unitMode;
+    unitBtns.forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
+    document.querySelectorAll(".nutri-value").forEach((el) => {
+      const per100 = parseFloat(el.dataset.per100);
+      const serving = parseFloat(el.dataset.serving);
+      el.textContent = mode === "porcion" && serving > 0 ? fmtEs(per100 * serving / 100) : fmtEs(per100);
+    });
+  }));
 
   // 7. Share result with M3 Snackbar feedback
   if (shareBtn) {
