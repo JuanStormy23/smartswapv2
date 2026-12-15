@@ -296,7 +296,7 @@ def test_country_default_colombia_and_strict_filtering():
     # Landing por defecto muestra Colombia y textos en español
     landing = c.get("/").text
     assert "Colombia" in landing and "Selecciona tu país" in landing
-    assert "style.css?v=9" in landing and "app.js?v=9" in landing
+    assert "style.css?v=10" in landing and "app.js?v=10" in landing
     assert "Encuentra el mismo antojo" in landing and "trust-strip" in landing   # landing de main
 
 
@@ -353,6 +353,47 @@ def test_chain_prefers_off_and_falls_back_to_usda():
     res = run_swap(empty, "cola zero")
     assert res["original"]["source"] == "usda" and res["alternative"] is None
     assert any("USDA FoodData Central" in w for w in res["warnings"])
+
+
+def _off_with(orig, cands):
+    off, _ = make()
+    off.http = httpx.Client(transport=httpx.MockTransport(
+        lambda req: httpx.Response(200, json={"products": [orig]}) if req.url.path == "/cgi/search.pl"
+        else httpx.Response(200, json={"products": cands})))
+    return off
+
+
+def test_no_winner_without_core_data():
+    ai.os.environ.pop("ANTHROPIC_API_KEY", None)
+    incomplete = raw("1", "Pepsi", 42, None, COLAS)          # sin azúcar: dato central ausente
+    r = run_swap(_off_with(incomplete, COLA_DB), "pepsi")
+    assert r["alternative"] is None
+    assert r["message"].startswith("No hay información suficiente para decidir")
+    assert "Azúcar" in r["missing"]["original"]
+
+
+def test_criterion_sodium_overrides_balanced():
+    ai.os.environ.pop("ANTHROPIC_API_KEY", None)
+    sugar_win = raw("2", "Pepsi Zero", 0.2, 0, COLAS, sodium=0.04)
+    sodium_win = raw("3", "Pepsi Light", 40, 9, COLAS, sodium=0.0)
+    assert run_swap(_off_with(ORIG, [sugar_win, sodium_win]), "pepsi")["alternative"]["id"] == "2"
+    r = run_swap(_off_with(ORIG, [sugar_win, sodium_win]), "pepsi", criterion="sodium")
+    assert r["alternative"]["id"] == "3" and r["criterion"] == "sodium"
+    assert r["reason"].startswith("Priorizando sodio")
+    assert r["provenance"] == {"original": "Open Food Facts", "alternative": "Open Food Facts"}
+
+
+def test_zero_is_not_missing_and_tradeoff_is_shown():
+    ai.os.environ.pop("ANTHROPIC_API_KEY", None)
+    cand = raw("2", "Pepsi Zero", 0.2, 0, COLAS, sodium=0.03)   # azúcar = 0 real; sodio peor; sin fibra
+    r = run_swap(_off_with(ORIG, [cand]), "pepsi")
+    assert r["alternative"]["per100"]["sugar"] == 0              # un cero declarado, no un hueco
+    assert "Fibra" in r["missing"]["alternative"]
+    sugar_explain = next(e for e in r["explain"] if e["nutriente"] == "Azúcar")
+    assert sugar_explain["despues"] == 0 and sugar_explain["cambio_pct"] == -100
+    assert sugar_explain["fuente_despues"] == "Open Food Facts"
+    sodio = next(e for e in r["tradeoffs"] if e["nutriente"] == "Sodio")
+    assert sodio["antes"] == 10.0 and sodio["despues"] == 30.0   # mg: 0,01 g -> 0,03 g
 
 
 if __name__ == "__main__":
