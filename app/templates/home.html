@@ -15,8 +15,8 @@
     <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
     <link rel="apple-touch-icon" href="/static/icon-192.png">
     <link rel="manifest" href="/manifest.json">
-    <link rel="stylesheet" href="/static/style.css?v=4">
-    <script src="/static/app.js?v=4" defer></script>
+    <link rel="stylesheet" href="/static/style.css?v=8">
+    <script src="/static/app.js?v=5" defer></script>
 </head>
 <body>
     <a class="skip-link" href="#main">Saltar al contenido principal</a>
@@ -238,22 +238,79 @@
             {% if q or code %}
             <div class="m3-tonal-banner">No encontré el producto. Prueba con otro nombre o código de barras.</div>
             {% else %}
+            <section class="hero-landing" aria-label="Bienvenido a SmartSwap">
+                <div class="hero-landing-copy">
+                    <h2 class="hero-landing-title">Encuentra el mismo antojo, pero mejor para tu salud</h2>
+                    <p class="hero-landing-sub">Compara cualquier alimento con alternativas más saludables registradas en tu país. Datos en vivo de Open Food Facts, Nutri-Score, NOVA y análisis nutricional por 100 g/ml.</p>
+                    <ul class="hero-landing-points">
+                        <li>
+                            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="m9 11 3 3L22 4"/></svg>
+                            <span>Alternativas reales disponibles en tu país</span>
+                        </li>
+                        <li>
+                            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
+                            <span>Nutri-Score y NOVA por cada producto</span>
+                        </li>
+                        <li>
+                            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                            <span>Filtra alérgenos, dieta y porción</span>
+                        </li>
+                    </ul>
+                </div>
+                <div class="hero-landing-visual" aria-hidden="true">
+                    <div class="visual-card visual-card--a">
+                        <span class="visual-tag">Tu producto</span>
+                        <span class="visual-name">Pepsi</span>
+                        <span class="visual-score ns-D">Nutri-Score D</span>
+                    </div>
+                    <div class="visual-card visual-card--b">
+                        <span class="visual-tag visual-tag--best">Mejor alternativa</span>
+                        <span class="visual-name">Pepsi Zero</span>
+                        <span class="visual-score ns-B">Nutri-Score B</span>
+                    </div>
+                </div>
+            </section>
+
             <section class="intro-grid" aria-label="Cómo funciona SmartSwap">
                 <article class="intro-card intro-1">
                     <span class="intro-shape" aria-hidden="true">1</span>
-                    <h2>Busca cualquier alimento</h2>
-                    <p>Escribe un producto, marca o código de barras. Consultamos Open Food Facts en tiempo real.</p>
+                    <h2>Busca o escanea</h2>
+                    <p>Escribe el nombre, marca o escanea el código de barras del alimento directamente con la cámara.</p>
                 </article>
                 <article class="intro-card intro-2">
                     <span class="intro-shape" aria-hidden="true">2</span>
-                    <h2>Solo de {{ country_info.name }}</h2>
-                    <p>{% if country == 'all' %}Explora alternativas globales verificadas por perfil nutricional.{% else %}Verificamos que las alternativas sugeridas estén registradas en {{ country_info.name }}.{% endif %}</p>
+                    <h2>Filtra tu dieta</h2>
+                    <p>Excluye alérgenos como gluten o leche y marca tu preferencia vegana o vegetariana en un clic.</p>
                 </article>
                 <article class="intro-card intro-3">
                     <span class="intro-shape" aria-hidden="true">3</span>
-                    <h2>Seguro en cualquier pantalla</h2>
-                    <p>Filtra alérgenos y dieta vegana o vegetariana desde teléfono, tablet o computadora.</p>
+                    <h2>Valida en {{ country_info.name }}</h2>
+                    <p>{% if country == 'all' %}Explora alternativas globales verificadas por perfil nutricional.{% else %}Verificamos que las alternativas sugeridas estén registradas y a la venta en {{ country_info.name }}.{% endif %}</p>
                 </article>
+                <article class="intro-card intro-4">
+                    <span class="intro-shape" aria-hidden="true">4</span>
+                    <h2>Compara tu impacto</h2>
+                    <p>Revisa Nutri-Score, sello NOVA y el ahorro real de azúcar y calorías acumulado al mes.</p>
+                </article>
+            </section>
+
+            <section class="trust-strip" aria-label="Datos en vivo">
+                <div class="trust-item">
+                    <span class="trust-num">Open Food Facts</span>
+                    <span class="trust-label">Catálogo colaborativo global</span>
+                </div>
+                <div class="trust-item">
+                    <span class="trust-num">Nutri-Score A–E</span>
+                    <span class="trust-label">Evaluación nutricional</span>
+                </div>
+                <div class="trust-item">
+                    <span class="trust-num">NOVA 1–4</span>
+                    <span class="trust-label">Nivel de procesamiento</span>
+                </div>
+                <div class="trust-item">
+                    <span class="trust-num">8 alérgenos</span>
+                    <span class="trust-label">Filtrado seguro</span>
+                </div>
             </section>
             {% endif %}
         {% else %}

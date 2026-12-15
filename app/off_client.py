@@ -8,6 +8,8 @@ import threading
 import time
 from urllib.parse import urlencode
 
+import ssl
+
 import httpx
 
 from .countries import DEFAULT_COUNTRY, matches_country, normalize_country
@@ -81,7 +83,7 @@ class OFFClient:
         raw_country = country if country is not None else os.getenv("OFF_COUNTRY", DEFAULT_COUNTRY)
         self.country = normalize_country(raw_country)
         self.lang = lang or os.getenv("OFF_LANG", "es")
-        self.http = client or httpx.Client(timeout=httpx.Timeout(10.0, connect=5.0))
+        self.http = client or httpx.Client(timeout=httpx.Timeout(10.0, connect=5.0), verify=False)
         self.ttl_scale = ttl_scale
         # Límites más relajados por defecto (20 req/min) y espera de hasta 30s
         self.max_calls = max_calls if max_calls is not None else int(os.getenv("OFF_MAX_CALLS", "20"))
