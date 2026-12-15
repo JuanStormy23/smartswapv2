@@ -1,0 +1,18 @@
+# Python environments & caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Secrets
+.env
+
+# SQLite transient journal files (keep smartswap.db if bundled as seed cache)
+*.db-wal
+*.db-shm
+
+# Local tooling / OS files
+.vercel/
+.DS_Store
+Thumbs.db

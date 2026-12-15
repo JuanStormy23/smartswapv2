@@ -1,0 +1,457 @@
+<!doctype html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>{% if q %}{{ q }} — {% endif %}SmartSwap</title>
+    <meta name="description" content="Encuentra alternativas más saludables en tu país usando Open Food Facts.">
+    <meta name="theme-color" content="#101511" media="(prefers-color-scheme: dark)">
+    <meta name="theme-color" content="#f5faf3" media="(prefers-color-scheme: light)">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="/static/icon-192.png">
+    <link rel="manifest" href="/manifest.json">
+    <link rel="stylesheet" href="/static/style.css?v=4">
+    <script src="/static/app.js?v=4" defer></script>
+</head>
+<body>
+    <a class="skip-link" href="#main">Saltar al contenido principal</a>
+
+    <header class="hero">
+        <div class="hero-top">
+            <div class="brand-cluster">
+                <div class="brand-emblem" aria-hidden="true">
+                    <svg class="scallop-bg" width="52" height="52" viewBox="0 0 100 100">
+                        <path d="M50 4 C58 4 62 12 70 10 C77 8 84 15 82 23 C80 31 88 35 90 43 C92 50 86 58 90 65 C94 72 87 80 79 81 C71 82 70 90 62 93 C55 96 47 90 40 93 C33 96 25 89 24 81 C23 73 15 72 12 64 C9 57 15 49 11 42 C7 35 14 27 22 26 C30 25 31 17 39 14 C44 12 45 4 50 4 Z"/>
+                    </svg>
+                    <svg class="brand-glyph" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M7 16V4m0 0L3 8m4-4l4 4"/>
+                        <path d="M17 8v12m0 0l4-4m-4 4l-4-4"/>
+                    </svg>
+                </div>
+                <div>
+                    <h1><a href="/" class="brand-link">SmartSwap</a></h1>
+                    <p class="subtitle">El mismo antojo, una opción mejor en tu país con Open Food Facts.</p>
+                </div>
+            </div>
+
+            <div class="toolbar-controls" aria-label="Personalización visual">
+                <div class="palette-picker" role="group" aria-label="Paleta Material You">
+                    <button type="button" class="swatch swatch-sage is-active" data-palette="sage" aria-label="Tema Salvia" title="Salvia"></button>
+                    <button type="button" class="swatch swatch-berry" data-palette="berry" aria-label="Tema Frutos Rojos" title="Frutos Rojos"></button>
+                    <button type="button" class="swatch swatch-citrus" data-palette="citrus" aria-label="Tema Cítrico" title="Cítrico"></button>
+                    <button type="button" class="swatch swatch-ocean" data-palette="ocean" aria-label="Tema Océano" title="Océano"></button>
+                </div>
+                <button type="button" id="theme-toggle" class="icon-btn" aria-label="Cambiar modo claro u oscuro" title="Cambiar modo claro/oscuro">
+                    <svg class="theme-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="12" cy="12" r="4"/>
+                        <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+                    </svg>
+                </button>
+            </div>
+        </div>
+
+        <form method="get" action="/" class="search-form" role="search" id="swap-form">
+            <input type="hidden" name="code" id="search-code" value="{{ code }}">
+            <input type="hidden" name="country" id="search-country" value="{{ country }}">
+
+            <div class="search-row">
+                <div class="m3-searchbar">
+                    <svg class="search-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="11" cy="11" r="8"/>
+                        <path d="m21 21-4.3-4.3"/>
+                    </svg>
+                    <input
+                        type="search"
+                        id="search-q"
+                        name="q"
+                        value="{{ q }}"
+                        placeholder="Producto, marca o código de barras…"
+                        aria-label="Producto, marca o código de barras"
+                        enterkeyhint="search"
+                        autocomplete="off"
+                        maxlength="100"
+                        {% if not q and not code %}autofocus{% endif %}
+                    >
+                    <button type="button" id="clear-btn" class="bar-icon-btn" aria-label="Limpiar búsqueda" hidden>
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+                    </button>
+                    <button type="button" id="scan-btn" class="bar-icon-btn" aria-label="Escanear código de barras con cámara" title="Escanear código de barras" hidden>
+                        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 12h10"/></svg>
+                    </button>
+                </div>
+                <button type="submit" id="submit-btn" class="m3-btn-filled ripple-target">
+                    <span>Buscar</span>
+                </button>
+            </div>
+
+            <div class="subbar-row">
+                <button type="button" id="country-trigger" class="country-pill-btn ripple-target" aria-haspopup="dialog" aria-controls="country-modal">
+                    <span class="country-flag" id="country-flag">{{ country_info.flag }}</span>
+                    <span class="country-copy">
+                        <span class="country-kicker">Verificador de país</span>
+                        <strong id="country-label">{{ country_info.name }}</strong>
+                    </span>
+                    <span class="country-mode-tag" id="country-mode-tag">
+                        {% if country == 'all' %}Global{% else %}Solo este país{% endif %}
+                    </span>
+                    <svg class="country-chevron" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="m6 9 6 6 6-6"/>
+                    </svg>
+                </button>
+
+                <div class="examples" aria-label="Búsquedas sugeridas">
+                    <span class="examples-label">Sugerencias</span>
+                    {% for sample in ("Pepsi", "Doritos", "Nutella", "Yogurt") %}
+                    <a class="m3-assist-chip example-pill ripple-target" data-sample="{{ sample }}" href="/?q={{ sample | urlencode }}&country={{ country | urlencode }}">{{ sample }}</a>
+                    {% endfor %}
+                </div>
+            </div>
+
+            <details class="filters-box" {% if avoid_checked or diet or serving or (freq and freq != "3") %}open{% endif %}>
+                <summary class="filters-summary">
+                    <span class="filters-title-wrap">
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <line x1="4" y1="6" x2="20" y2="6"/><line x1="7" y1="12" x2="17" y2="12"/><line x1="10" y1="18" x2="14" y2="18"/>
+                        </svg>
+                        <span>Alérgenos, dieta y porción</span>
+                    </span>
+                    <span class="filters-badge" id="filters-badge">
+                        {% set active_count = (avoid_checked | length) + (1 if diet else 0) + (1 if serving else 0) %}
+                        {% if active_count > 0 %}{{ active_count }} activo{% if active_count != 1 %}s{% endif %}{% else %}Opcional{% endif %}
+                    </span>
+                </summary>
+
+                <div class="filters-content">
+                    <div class="opts">
+                        <span class="opts-title">Evitar alérgenos</span>
+                        <div class="allergen-list">
+                            {% for a, l in allergens %}
+                            <label class="m3-filter-chip ripple-target">
+                                <input type="checkbox" name="avoid" value="{{ a }}" {% if a in avoid_checked %}checked{% endif %}>
+                                <span class="chip-check" aria-hidden="true">✓</span>
+                                <span>{{ l }}</span>
+                            </label>
+                            {% endfor %}
+                        </div>
+                    </div>
+
+                    <div class="opts opts-grid">
+                        <label class="m3-field">
+                            <span>Dieta</span>
+                            <select name="diet">
+                                <option value="" {% if not diet %}selected{% endif %}>Sin dieta específica</option>
+                                <option value="vegetarian" {% if diet == 'vegetarian' %}selected{% endif %}>Vegetariana</option>
+                                <option value="vegan" {% if diet == 'vegan' %}selected{% endif %}>Vegana</option>
+                            </select>
+                        </label>
+                        <label class="m3-field">
+                            <span>Porción (g / ml)</span>
+                            <input type="number" name="serving" min="1" max="5000" inputmode="decimal" placeholder="Automática" value="{{ serving }}">
+                        </label>
+                        <label class="m3-field">
+                            <span>Veces / semana</span>
+                            <input type="number" name="freq" min="0" max="50" step="any" inputmode="decimal" value="{{ freq }}">
+                        </label>
+                    </div>
+                </div>
+            </details>
+        </form>
+    </header>
+
+    <!-- Selector de país con buscador -->
+    <div id="country-modal" class="m3-dialog-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="country-dialog-title">
+        <div class="m3-dialog country-dialog">
+            <div class="scanner-head">
+                <div>
+                    <h2 id="country-dialog-title">Selecciona tu país</h2>
+                    <p class="muted dialog-sub">Solo te mostraremos alternativas disponibles en ese país.</p>
+                </div>
+                <button type="button" id="country-close" class="icon-btn" aria-label="Cerrar selector de país">✕</button>
+            </div>
+            <div class="m3-searchbar country-searchbar">
+                <svg class="search-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
+                </svg>
+                <input type="search" id="country-search" placeholder="Buscar país (ej. Colombia, México, España)…" autocomplete="off" aria-label="Buscar país">
+            </div>
+            <div id="country-list" class="country-list" role="listbox" aria-label="Lista de países">
+                {% for slug, name, flag, _aliases in countries %}
+                <button
+                    type="button"
+                    class="m3-country-option ripple-target {% if slug == country %}is-selected{% endif %}"
+                    role="option"
+                    aria-selected="{{ 'true' if slug == country else 'false' }}"
+                    data-slug="{{ slug }}"
+                    data-name="{{ name }}"
+                    data-flag="{{ flag }}"
+                    data-search="{{ name | lower }} {{ slug | replace('-', ' ') }}"
+                >
+                    <span class="country-opt-flag">{{ flag }}</span>
+                    <span class="country-opt-text">
+                        <strong>{{ name }}</strong>
+                        <small class="muted">{% if slug == 'all' %}Buscar en todo el catálogo mundial{% else %}Solo productos de {{ name }}{% endif %}</small>
+                    </span>
+                    <span class="country-opt-check" aria-hidden="true">{% if slug == country %}✓{% endif %}</span>
+                </button>
+                {% endfor %}
+                <p id="country-empty" class="muted country-empty" hidden>No encontramos ese país en la lista.</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Escáner de código de barras -->
+    <div id="scanner-modal" class="m3-dialog-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="scanner-title">
+        <div class="m3-dialog">
+            <div class="scanner-head">
+                <h2 id="scanner-title">Escanear código de barras</h2>
+                <button type="button" id="scanner-close" class="icon-btn" aria-label="Cerrar escáner">✕</button>
+            </div>
+            <video id="scanner-video" autoplay playsinline muted></video>
+            <p class="muted" id="scanner-status">Apunta la cámara al código de barras del producto.</p>
+        </div>
+    </div>
+
+    <main id="main" aria-live="polite">
+        <div id="loading-box" class="loading-box" hidden>
+            <svg class="m3-wavy-svg" viewBox="0 0 240 14" preserveAspectRatio="none" aria-hidden="true">
+                <path class="m3-wavy-path" d="M0 7 Q 10 1, 20 7 T 40 7 T 60 7 T 80 7 T 100 7 T 120 7 T 140 7 T 160 7 T 180 7 T 200 7 T 220 7 T 240 7"/>
+            </svg>
+            <div class="loading-copy">
+                <strong>Consultando Open Food Facts…</strong>
+                <p class="muted">Verificando disponibilidad en <span id="loading-country">{{ country_info.name }}</span>, nutrientes y preferencias.</p>
+            </div>
+        </div>
+
+        {% if error %}
+        <div class="m3-error-card" role="alert">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
+            </svg>
+            <span>{{ error }}</span>
+        </div>
+        {% elif not result %}
+            {% if q or code %}
+            <div class="m3-tonal-banner">No encontré el producto. Prueba con otro nombre o código de barras.</div>
+            {% else %}
+            <section class="intro-grid" aria-label="Cómo funciona SmartSwap">
+                <article class="intro-card intro-1">
+                    <span class="intro-shape" aria-hidden="true">1</span>
+                    <h2>Busca cualquier alimento</h2>
+                    <p>Escribe un producto, marca o código de barras. Consultamos Open Food Facts en tiempo real.</p>
+                </article>
+                <article class="intro-card intro-2">
+                    <span class="intro-shape" aria-hidden="true">2</span>
+                    <h2>Solo de {{ country_info.name }}</h2>
+                    <p>{% if country == 'all' %}Explora alternativas globales verificadas por perfil nutricional.{% else %}Verificamos que las alternativas sugeridas estén registradas en {{ country_info.name }}.{% endif %}</p>
+                </article>
+                <article class="intro-card intro-3">
+                    <span class="intro-shape" aria-hidden="true">3</span>
+                    <h2>Seguro en cualquier pantalla</h2>
+                    <p>Filtra alérgenos y dieta vegana o vegetariana desde teléfono, tablet o computadora.</p>
+                </article>
+            </section>
+            {% endif %}
+        {% else %}
+            {% if result.warnings %}
+            <ul class="warnings" aria-label="Avisos importantes">
+                {% for w in result.warnings %}
+                <li>{{ w }}</li>
+                {% endfor %}
+            </ul>
+            {% endif %}
+
+            <div class="grid">
+                <!-- Producto original -->
+                <article class="m3-card card-enter-1">
+                    <div class="card-head">
+                        <span class="m3-role-tag">Tu producto</span>
+                        <div class="score-pills">
+                            {% if result.original.nutriscore %}
+                            <span class="score-badge ns-{{ result.original.nutriscore }}">Nutri-Score {{ result.original.nutriscore }}</span>
+                            {% endif %}
+                            {% if result.original.nova %}
+                            <span class="score-badge nova-badge">NOVA {{ result.original.nova }}</span>
+                            {% endif %}
+                        </div>
+                    </div>
+                    <h2 class="card-title">{{ result.original.name }}</h2>
+                    <div class="muted card-brand">{{ result.original.brand or "Marca no especificada" }}</div>
+                    {% if result.original.image %}
+                    <div class="img-stage">
+                        <img src="{{ result.original.image }}" alt="{{ result.original.name }}" loading="lazy">
+                    </div>
+                    {% endif %}
+                    <dl class="nutri-list">
+                        <div class="nutri-row"><dt>Calorías</dt><dd>{{ result.original.per100.kcal if result.original.per100.kcal is not none else "—" }} kcal</dd></div>
+                        <div class="nutri-row"><dt>Azúcar</dt><dd>{{ result.original.per100.sugar if result.original.per100.sugar is not none else "—" }} g</dd></div>
+                        <div class="nutri-row"><dt>Grasa saturada</dt><dd>{{ result.original.per100.sat_fat if result.original.per100.sat_fat is not none else "—" }} g</dd></div>
+                        <div class="nutri-row"><dt>Sodio</dt><dd>{{ "—" if result.original.per100.sodium is none else ((result.original.per100.sodium * 1000) | round(0) | int) }} mg</dd></div>
+                        <div class="nutri-row"><dt>Fibra</dt><dd>{{ result.original.per100.fiber if result.original.per100.fiber is not none else "—" }} g</dd></div>
+                        <div class="nutri-row"><dt>Proteína</dt><dd>{{ result.original.per100.protein if result.original.per100.protein is not none else "—" }} g</dd></div>
+                    </dl>
+                </article>
+
+                {% if result.alternative %}
+                <!-- Mejor alternativa -->
+                <article class="m3-card best card-enter-2">
+                    <div class="card-head">
+                        <span class="m3-role-tag best-tag">
+                            <svg class="star-pop" viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M12 2l2.6 5.3 5.9.8-4.3 4.2 1 5.9L12 15.4 6.8 18.2l1-5.9L3.5 8.1l5.9-.8z"/></svg>
+                            Mejor alternativa
+                        </span>
+                        <div class="score-pills">
+                            {% if result.alternative.nutriscore %}
+                            <span class="score-badge ns-{{ result.alternative.nutriscore }}">Nutri-Score {{ result.alternative.nutriscore }}</span>
+                            {% endif %}
+                            {% if result.alternative.nova %}
+                            <span class="score-badge nova-badge">NOVA {{ result.alternative.nova }}</span>
+                            {% endif %}
+                        </div>
+                    </div>
+                    <h2 class="card-title">{{ result.alternative.name }}</h2>
+                    <div class="muted card-brand">{{ result.alternative.brand or "Marca no especificada" }}</div>
+                    {% if result.alternative.image %}
+                    <div class="img-stage">
+                        <img src="{{ result.alternative.image }}" alt="{{ result.alternative.name }}" loading="lazy">
+                    </div>
+                    {% endif %}
+                    <dl class="nutri-list">
+                        <div class="nutri-row {% if result.original.per100.kcal is not none and result.alternative.per100.kcal is not none and result.alternative.per100.kcal < result.original.per100.kcal %}is-better{% endif %}">
+                            <dt>Calorías</dt>
+                            <dd>{{ result.alternative.per100.kcal if result.alternative.per100.kcal is not none else "—" }} kcal</dd>
+                        </div>
+                        <div class="nutri-row {% if result.original.per100.sugar is not none and result.alternative.per100.sugar is not none and result.alternative.per100.sugar < result.original.per100.sugar %}is-better{% endif %}">
+                            <dt>Azúcar</dt>
+                            <dd>{{ result.alternative.per100.sugar if result.alternative.per100.sugar is not none else "—" }} g</dd>
+                        </div>
+                        <div class="nutri-row {% if result.original.per100.sat_fat is not none and result.alternative.per100.sat_fat is not none and result.alternative.per100.sat_fat < result.original.per100.sat_fat %}is-better{% endif %}">
+                            <dt>Grasa saturada</dt>
+                            <dd>{{ result.alternative.per100.sat_fat if result.alternative.per100.sat_fat is not none else "—" }} g</dd>
+                        </div>
+                        <div class="nutri-row {% if result.original.per100.sodium is not none and result.alternative.per100.sodium is not none and result.alternative.per100.sodium < result.original.per100.sodium %}is-better{% endif %}">
+                            <dt>Sodio</dt>
+                            <dd>{{ "—" if result.alternative.per100.sodium is none else ((result.alternative.per100.sodium * 1000) | round(0) | int) }} mg</dd>
+                        </div>
+                        <div class="nutri-row {% if result.original.per100.fiber is not none and result.alternative.per100.fiber is not none and result.alternative.per100.fiber > result.original.per100.fiber %}is-better{% endif %}">
+                            <dt>Fibra</dt>
+                            <dd>{{ result.alternative.per100.fiber if result.alternative.per100.fiber is not none else "—" }} g</dd>
+                        </div>
+                        <div class="nutri-row {% if result.original.per100.protein is not none and result.alternative.per100.protein is not none and result.alternative.per100.protein > result.original.per100.protein %}is-better{% endif %}">
+                            <dt>Proteína</dt>
+                            <dd>{{ result.alternative.per100.protein if result.alternative.per100.protein is not none else "—" }} g</dd>
+                        </div>
+                    </dl>
+                </article>
+                {% endif %}
+            </div>
+
+            {% if not result.alternative and result.message %}
+            <div class="m3-tonal-banner">{{ result.message }}</div>
+            {% endif %}
+
+            {% if result.alternative %}
+            <div class="chips-row">
+                {% if result.deltas and result.deltas.sugar is not none and result.deltas.sugar > 0 %}
+                <span class="m3-stat-chip">−{{ result.deltas.sugar }} g de azúcar</span>
+                {% endif %}
+                {% if result.deltas and result.deltas.kcal is not none and result.deltas.kcal > 0 %}
+                <span class="m3-stat-chip">−{{ result.deltas.kcal }} kcal</span>
+                {% endif %}
+                {% if result.deltas and result.deltas.sat_fat is not none and result.deltas.sat_fat > 0 %}
+                <span class="m3-stat-chip">−{{ result.deltas.sat_fat }} g grasa sat.</span>
+                {% endif %}
+                <button type="button" id="share-btn" class="m3-btn-tonal ripple-target">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/>
+                        <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>
+                    </svg>
+                    <span>Compartir</span>
+                </button>
+            </div>
+
+            {% if result.impact %}
+            <section class="impact-bento" aria-label="Impacto mensual estimado">
+                <div class="impact-label">Impacto mensual estimado ({{ result.impact.veces_por_semana }}×/semana · {{ result.impact.porcion }} g/ml)</div>
+                <div class="impact-stats">
+                    <div class="impact-metric">
+                        <span class="impact-num">−{{ result.impact.azucar_g_mes }} g</span>
+                        <span class="impact-sub">azúcar al mes</span>
+                    </div>
+                    <div class="impact-metric">
+                        <span class="impact-num">≈{{ result.impact.cucharaditas_mes }}</span>
+                        <span class="impact-sub">cucharaditas menos</span>
+                    </div>
+                    {% if result.impact.kcal_mes is not none %}
+                    <div class="impact-metric">
+                        <span class="impact-num">−{{ result.impact.kcal_mes }}</span>
+                        <span class="impact-sub">kcal al mes</span>
+                    </div>
+                    {% endif %}
+                </div>
+            </section>
+            {% endif %}
+
+            <section class="summary-card">
+                <p class="reason">{{ result.reason }}</p>
+
+                {% if result.explain %}
+                <div class="explain-pills">
+                    {% for e in result.explain %}
+                    <div class="explain-item">
+                        <span class="explain-name">{{ e.nutriente }}</span>
+                        <span class="explain-val">{{ e.antes }} → {{ e.despues }} {{ e.unidad or "" }}</span>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% endif %}
+
+                <p class="muted meta-line">
+                    Similitud: {{ result.similarity }} · Confianza: {{ result.confidence }} · Perfil: {{ profile_es.get(result.profile, result.profile) }} · Elegido por {{ 'IA' if result.source == 'ia' else 'puntaje nutricional' }} · por 100 g/ml · País: {{ result.country_name or country_info.name }}
+                </p>
+            </section>
+
+            {% if result.others %}
+            <section class="others-section">
+                <h3>Otras opciones</h3>
+                <div class="m3-grouped-list">
+                    {% for o in result.others %}
+                    <div class="m3-list-item ripple-target">
+                        <div class="list-item-main">
+                            <strong>{{ o.name }}</strong>
+                            <span class="muted">{{ o.brand or "Sin marca" }}</span>
+                        </div>
+                        <span class="other-sim">Similitud {{ ((o.similarity or 0) * 100) | round(0) | int }}%</span>
+                    </div>
+                    {% endfor %}
+                </div>
+            </section>
+            {% endif %}
+            {% endif %}
+
+            {% if result.matches %}
+            <section class="matches-section">
+                <h3>¿Buscabas otro producto similar?</h3>
+                <div class="matches-list">
+                    {% for m in result.matches %}
+                    <a class="m3-assist-chip match-pill ripple-target" href="/?q={{ m.name | urlencode }}&code={{ m.id | urlencode }}&country={{ country | urlencode }}{% for a in avoid_checked %}&avoid={{ a | urlencode }}{% endfor %}{% if diet %}&diet={{ diet | urlencode }}{% endif %}{% if serving %}&serving={{ serving | urlencode }}{% endif %}{% if freq %}&freq={{ freq | urlencode }}{% endif %}">
+                        {{ m.name }}{% if m.brand %} · {{ m.brand }}{% endif %}
+                    </a>
+                    {% endfor %}
+                </div>
+            </section>
+            {% endif %}
+        {% endif %}
+    </main>
+
+    <div id="snackbar" class="m3-snackbar" role="status" aria-live="polite" hidden></div>
+
+    <footer class="footer" role="contentinfo">
+        <p class="muted">Información orientativa basada en datos colaborativos de Open Food Facts; no es consejo médico. Revisa siempre la etiqueta.</p>
+    </footer>
+</body>
+</html>
