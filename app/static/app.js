@@ -121,6 +121,7 @@
 
   const closeCountryDialog = () => {
     if (countryModal) countryModal.hidden = true;
+    if (countryTrigger) countryTrigger.focus();
   };
 
   if (countryTrigger) {
@@ -294,6 +295,7 @@
     }
     if (video) video.srcObject = null;
     if (modal) modal.hidden = true;
+    if (scanBtn) scanBtn.focus();
   };
 
   if (scanBtn && "BarcodeDetector" in window && navigator.mediaDevices?.getUserMedia) {
@@ -301,6 +303,7 @@
     scanBtn.addEventListener("click", async () => {
       if (!modal || !video) return;
       modal.hidden = false;
+      if (closeBtn) closeBtn.focus();
       if (statusEl) statusEl.textContent = "Iniciando cámara…";
       try {
         const detector = new window.BarcodeDetector({
@@ -350,6 +353,22 @@
     if (e.key === "Escape") {
       if (modal && !modal.hidden) stopScanner();
       if (countryModal && !countryModal.hidden) closeCountryDialog();
+      return;
+    }
+    if (e.key !== "Tab") return;
+    const open = [countryModal, modal].find((m) => m && !m.hidden);
+    if (!open) return;
+    const focusable = [...open.querySelectorAll("button:not([disabled]), [href], input:not([disabled])")]
+      .filter((el) => el.offsetParent !== null);
+    if (!focusable.length) return;
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
     }
   });
 

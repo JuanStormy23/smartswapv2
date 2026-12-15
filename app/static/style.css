@@ -432,7 +432,7 @@ body {
 .hero {
   width: min(920px, calc(100% - 24px));
   margin: 20px auto 22px;
-  padding: 24px;
+  padding: 20px 24px;
   background: var(--md-surface-container-low);
   border-radius: 32px;
   box-shadow: var(--elevation-1);
@@ -444,7 +444,7 @@ body {
   justify-content: space-between;
   align-items: center;
   gap: 14px;
-  margin-bottom: 20px;
+  margin-bottom: 16px;
 }
 
 .brand-cluster {
@@ -508,6 +508,16 @@ body {
   font-size: clamp(0.88rem, 2.2vw, 0.98rem);
   color: var(--md-on-surface-variant);
   margin: 4px 0 0 0;
+  max-width: 46ch;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
 }
 
 .toolbar-controls {
@@ -552,8 +562,8 @@ body {
 }
 
 .icon-btn {
-  width: 42px;
-  height: 42px;
+  width: 48px;
+  height: 48px;
   border-radius: 50%;
   border: none;
   background: var(--md-surface-container-high);
@@ -1277,6 +1287,15 @@ main {
   margin: 0;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.better-flag {
+  font-size: 0.8rem;
+  font-weight: 800;
+  line-height: 1;
 }
 
 .nutri-row.is-better {
@@ -1413,6 +1432,27 @@ main {
   font-size: 0.84rem;
 }
 
+.summary-actions {
+  display: flex;
+  margin-top: 16px;
+}
+
+.error-reset {
+  margin-left: auto;
+  flex-shrink: 0;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: var(--md-on-error-container);
+  color: var(--md-error-container);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.m3-tonal-banner a {
+  color: inherit;
+  font-weight: 700;
+}
+
 /* ======== M3 EXPRESSIVE GROUPED LIST ======== */
 .others-section,
 .matches-section {
@@ -1430,6 +1470,9 @@ main {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
 }
 
 .m3-list-item {
@@ -1442,10 +1485,7 @@ main {
   border-radius: 6px;
   transition: transform 0.2s var(--spring-spatial), background-color 0.15s;
 }
-.m3-list-item:hover {
-  background: var(--md-surface-container);
-  transform: translateX(3px);
-}
+/* Ítems no interactivos: sin hover de acción */
 .m3-list-item:first-child {
   border-top-left-radius: 22px;
   border-top-right-radius: 22px;

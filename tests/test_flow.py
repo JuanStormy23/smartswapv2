@@ -273,7 +273,7 @@ def test_country_default_colombia_and_strict_filtering():
     # Landing por defecto muestra Colombia y textos en español
     landing = c.get("/").text
     assert "Colombia" in landing and "Selecciona tu país" in landing
-    assert "style.css?v=4" in landing and "app.js?v=4" in landing
+    assert "style.css?v=5" in landing and "app.js?v=5" in landing
 
 
 if __name__ == "__main__":
