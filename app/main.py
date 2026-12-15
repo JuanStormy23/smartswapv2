@@ -41,6 +41,18 @@ j2_env = Environment(
     trim_blocks=True,
     lstrip_blocks=True,
 )
+
+
+def _fmt_num(value):
+    """Números legibles en español: 1 decimal y coma decimal (10,6)."""
+    if value is None:
+        return "—"
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return f"{round(float(value), 1):g}".replace(".", ",")
+    return value
+
+
+j2_env.filters["num"] = _fmt_num
 app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="static")
 
 store = Store()
@@ -57,6 +69,12 @@ AL_ES = {
     "soybeans": "Soya",
     "fish": "Pescado",
     "sesame-seeds": "Sésamo",
+    "crustaceans": "Crustáceos",
+    "molluscs": "Moluscos",
+    "mustard": "Mostaza",
+    "celery": "Apio",
+    "lupin": "Altramuces",
+    "sulphur-dioxide-and-sulphites": "Sulfitos",
 }
 
 PROFILE_ES = {

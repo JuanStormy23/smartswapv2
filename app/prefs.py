@@ -3,7 +3,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-ALLERGENS = ("gluten", "milk", "eggs", "peanuts", "nuts", "soybeans", "fish", "sesame-seeds")
+ALLERGENS = ("gluten", "milk", "eggs", "peanuts", "nuts", "soybeans", "fish", "sesame-seeds",
+             "crustaceans", "molluscs", "mustard", "celery", "lupin", "sulphur-dioxide-and-sulphites")
 
 
 @dataclass(frozen=True)

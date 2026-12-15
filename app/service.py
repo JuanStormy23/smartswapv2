@@ -1,6 +1,8 @@
 """Lógica de negocio: orquesta búsqueda, filtros, ranking, IA, explicación e impacto."""
 from __future__ import annotations
 
+import os
+
 from .ai import choose_with_ai
 from .countries import country_info, matches_country, normalize_country
 from .prefs import Prefs
@@ -44,7 +46,8 @@ def _impact(orig, alt, serving, freq):
 
 def run_swap(off, q, prefs=Prefs(), code=None, serving=None, freq=3.0, country_tag="", strict_country: bool = True):
     active_country = normalize_country(country_tag)
-    orig, matches, degraded = off.find_product(q, code, country=active_country)
+    budget = [int(os.getenv("OFF_CALL_BUDGET", "4"))]   # techo de red por búsqueda; evita ráfagas
+    orig, matches, degraded = off.find_product(q, code, country=active_country, budget=budget)
     if orig is None:
         raise LookupError(f'No encontré "{q}" en Open Food Facts.')
     validate(orig)
@@ -53,6 +56,7 @@ def run_swap(off, q, prefs=Prefs(), code=None, serving=None, freq=3.0, country_t
         orig,
         lambda c: assess(orig, c, prof, prefs, active_country, strict_country=strict_country and bool(active_country)),
         country=active_country,
+        budget=budget,
     )
     degraded = degraded or deg2
     c_info = country_info(active_country)

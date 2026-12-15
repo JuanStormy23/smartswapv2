@@ -12,10 +12,24 @@
   const shareBtn = document.getElementById("share-btn");
   const snackbar = document.getElementById("snackbar");
   const badge = document.getElementById("filters-badge");
+  const searchStatus = document.getElementById("search-status");
   const swatches = document.querySelectorAll(".swatch[data-palette]");
 
   const VALID_PALETTES = new Set(["sage", "berry", "citrus", "ocean"]);
   let snackTimer = null;
+  let loadingTimer = null;
+
+  const syncThemeColor = () => {
+    const color = getComputedStyle(root).getPropertyValue("--md-surface").trim();
+    if (color) document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute("content", color));
+  };
+
+  const pageRegions = () =>
+    [document.querySelector(".hero"), document.getElementById("main"), document.querySelector(".footer")].filter(Boolean);
+  const setBackgroundInert = (on) => {
+    pageRegions().forEach((el) => (el.inert = on));
+    document.body.style.overflow = on ? "hidden" : "";
+  };
 
   const showSnackbar = (text) => {
     if (!snackbar) return;
@@ -53,12 +67,15 @@
       root.dataset.palette = chosen;
     }
     swatches.forEach((btn) => {
-      btn.classList.toggle("is-active", btn.dataset.palette === chosen);
+      const active = btn.dataset.palette === chosen;
+      btn.classList.toggle("is-active", active);
+      btn.setAttribute("aria-pressed", active ? "true" : "false");
     });
+    syncThemeColor();
   };
 
   const savedPalette = localStorage.getItem("smartswap-palette");
-  if (savedPalette) applyPalette(savedPalette);
+  applyPalette(savedPalette || "sage");
 
   swatches.forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -80,8 +97,10 @@
       root.dataset.theme = next;
       localStorage.setItem("smartswap-theme", next);
       themeBtn.classList.toggle("is-rotated");
+      syncThemeColor();
     });
   }
+  syncThemeColor();
 
   // 3. Searchable Country Verifier Dialog
   const countryTrigger = document.getElementById("country-trigger");
@@ -111,6 +130,8 @@
   const openCountryDialog = () => {
     if (!countryModal) return;
     countryModal.hidden = false;
+    if (countryTrigger) countryTrigger.setAttribute("aria-expanded", "true");
+    setBackgroundInert(true);
     if (countrySearch) {
       countrySearch.value = "";
       countryOptions.forEach((opt) => (opt.hidden = false));
@@ -121,7 +142,11 @@
 
   const closeCountryDialog = () => {
     if (countryModal) countryModal.hidden = true;
-    if (countryTrigger) countryTrigger.focus();
+    if (countryTrigger) {
+      countryTrigger.setAttribute("aria-expanded", "false");
+      countryTrigger.focus();
+    }
+    setBackgroundInert(false);
   };
 
   if (countryTrigger) {
@@ -165,7 +190,7 @@
       countryOptions.forEach((btn) => {
         const selected = btn === opt;
         btn.classList.toggle("is-selected", selected);
-        btn.setAttribute("aria-selected", selected ? "true" : "false");
+        btn.setAttribute("aria-pressed", selected ? "true" : "false");
         const chk = btn.querySelector(".country-opt-check");
         if (chk) chk.textContent = selected ? "✓" : "";
       });
@@ -208,14 +233,21 @@
   // 5. Loading feedback (M3 wavy indicator) on submit & quick links
   const setLoading = (active) => {
     if (loadingBox) loadingBox.hidden = !active;
-    if (submitBtn) {
-      submitBtn.disabled = active;
-      const label = submitBtn.querySelector("span");
-      if (label) label.textContent = active ? "Buscando…" : "Buscar";
+    const label = submitBtn ? submitBtn.querySelector("span") : null;
+    if (submitBtn) submitBtn.disabled = active;
+    if (loadingTimer) clearTimeout(loadingTimer);
+    if (label) label.textContent = active ? "Buscando…" : "Buscar";
+    if (active && label) {
+      loadingTimer = setTimeout(() => {
+        if (label) label.textContent = "Sigue consultando…";
+      }, 8000);
     }
   };
 
-  window.addEventListener("pageshow", () => setLoading(false));
+  window.addEventListener("pageshow", () => {
+    setLoading(false);
+    if (searchStatus) searchStatus.textContent = "";
+  });
 
   if (form) {
     form.addEventListener("submit", (e) => {
@@ -230,6 +262,7 @@
         }
         return;
       }
+      if (searchStatus) searchStatus.textContent = `Buscando ${qVal || cVal}…`;
       setLoading(true);
     });
   }
@@ -244,11 +277,13 @@
     const checks = form.querySelectorAll('input[name="avoid"]:checked').length;
     const diet = form.querySelector('select[name="diet"]')?.value ? 1 : 0;
     const serving = form.querySelector('input[name="serving"]')?.value.trim() ? 1 : 0;
-    const total = checks + diet + serving;
+    const freq = (form.querySelector('input[name="freq"]')?.value || "3") !== "3" ? 1 : 0;
+    const total = checks + diet + serving + freq;
     badge.textContent = total > 0 ? `${total} activo${total === 1 ? "" : "s"}` : "Opcional";
   };
   if (form) {
     form.addEventListener("change", updateBadge);
+    updateBadge();
   }
 
   // 7. Share result with M3 Snackbar feedback
@@ -260,18 +295,20 @@
         try {
           await navigator.share({ title, url });
           return;
-        } catch {
-          // Fallback to clipboard
+        } catch (err) {
+          if (err && err.name === "AbortError") return;   // el usuario canceló: no copiar por sorpresa
         }
       }
       if (navigator.clipboard && navigator.clipboard.writeText) {
         try {
           await navigator.clipboard.writeText(url);
           showSnackbar("Enlace copiado al portapapeles");
+          return;
         } catch {
-          showSnackbar("No se pudo copiar el enlace");
+          // sigue al aviso final
         }
       }
+      showSnackbar("No se pudo compartir; copia el enlace de la barra de direcciones");
     });
   }
 
@@ -296,6 +333,7 @@
     if (video) video.srcObject = null;
     if (modal) modal.hidden = true;
     if (scanBtn) scanBtn.focus();
+    setBackgroundInert(false);
   };
 
   if (scanBtn && "BarcodeDetector" in window && navigator.mediaDevices?.getUserMedia) {
@@ -303,6 +341,7 @@
     scanBtn.addEventListener("click", async () => {
       if (!modal || !video) return;
       modal.hidden = false;
+      setBackgroundInert(true);
       if (closeBtn) closeBtn.focus();
       if (statusEl) statusEl.textContent = "Iniciando cámara…";
       try {

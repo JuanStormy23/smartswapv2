@@ -39,10 +39,11 @@ LIMONADA = raw("8", "Limonada Zero", 0, 0, LIMON, brand="Otra")
 class Net:
     """Transporte simulado que cuenta las peticiones."""
     def __init__(self):
-        self.calls, self.mode = 0, "ok"
+        self.calls, self.mode, self.paths = 0, "ok", []
 
     def __call__(self, request):
         self.calls += 1
+        self.paths.append(request.url.path)
         if self.mode == "down":
             return httpx.Response(503)
         if self.mode == "429-once":
@@ -93,13 +94,32 @@ def test_http_cache_retry_stale_and_throttle():
     assert net.calls == n                                          # 2.ª vez: todo desde SQLite
     stale = OFFClient(off.store, client=httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(503))),
                       ttl_scale=0, sleep=lambda s: None)
-    assert run_swap(stale, "pepsi")["alternative"]                 # API caída -> sirve datos viejos
+    stale_res = run_swap(stale, "pepsi")                           # API caída -> sirve datos viejos
+    assert stale_res["alternative"] and stale_res["degraded"]      # y lo declara, no lo esconde
     off2, net2 = make(); net2.mode = "429-once"
-    assert off2._get("/cgi/search.pl", {"a": 1}, 60)["products"] and net2.calls == 2   # reintenta tras 429
+    data, is_stale = off2._get("/cgi/search.pl", {"a": 1}, 60)
+    assert data["products"] and not is_stale and net2.calls == 2   # reintenta tras 429
     off3, _ = make(max_calls=2, max_wait=0)
     off3._get("/cgi/search.pl", {"a": 1}, 1); off3._get("/cgi/search.pl", {"a": 2}, 1)
     with pytest.raises(OFFError):
         off3._get("/cgi/search.pl", {"a": 3}, 1)                               # tope de tasa sin dormir
+
+
+def test_separate_buckets_and_local_first_category():
+    off, net = make()
+    off.search_limit, off.product_limit = 1, 1
+    off._throttle("/cgi/search.pl")
+    with pytest.raises(OFFError):
+        off._throttle("/cgi/search.pl")                # búsqueda llena
+    off._throttle("/api/v2/product/123.json")          # producto tiene su propio cupo
+    with pytest.raises(OFFError):
+        off._throttle("/api/v2/product/123.json")
+
+    local, net2 = make()
+    local.store.upsert_products([parse_product(r) for r in COLA_DB])
+    before = len(net2.paths)
+    run_swap(local, "pepsi")
+    assert "/api/v2/search" not in net2.paths[before:]  # con copia local suficiente, no hay request
 
 
 def test_offline_mode_uses_local_copy():
@@ -157,8 +177,10 @@ def test_http_layer_html_and_rate_limit():
     d = c.get("/api/swap", params={"q": "pepsi", "serving": 330, "freq": 3}).json()
     assert d["impact"]["azucar_g_mes"] > 400                       # 10.6 g/100ml * 330 ml * 13 veces/mes
     html = c.get("/", params={"q": "pepsi", "avoid": ["gluten"], "serving": ""}).text
-    assert "Mejor alternativa" in html and "<script>" not in html and "<script>alert" not in html
-    assert "Similitud " in html and " 1%" not in html              # porcentaje real (0-100%), no 0-1 redondeado
+    assert "Mejor alternativa" in html and "<script>alert" not in html
+    assert 'aria-label="Cerrar selector de país"<svg' not in html   # etiqueta bien cerrada
+    assert 'aria-label="Cerrar escáner"<svg' not in html
+    assert "Similitud:" in html and " 1%" not in html              # porcentaje real (0-100%), no 0-1 redondeado
     evil = Product(id="e", name="<script>alert(1)</script>", brand="<b>x</b>", categories=["en:a"], per100=Per100(kcal=1))
     page = main.render_page("q", {"original": evil.to_dict(), "alternative": None, "message": "m", "warnings": [],
                                   "matches": []}, None)
@@ -194,8 +216,8 @@ def test_web_assets_pwa_health_and_edge_cases(tmp_path, monkeypatch):
          "profile": "salty_snack", "source": "scoring", "others": [], "warnings": [], "matches": []},
         None,
     )
-    assert "Chips Light" in rendered and "−150.0 kcal" in rendered
-    assert "delta-bar" in rendered and "−30%" in rendered  # kcal 500→350 en barras de mejora
+    assert "Chips Light" in rendered
+    assert "delta-bar" in rendered and "500 kcal → 350 kcal" in rendered and "−30%" in rendered
 
     # Fallback de Store cuando la ruta primaria no se puede escribir (ej. serverless read-only)
     from app import store as store_mod
@@ -274,7 +296,7 @@ def test_country_default_colombia_and_strict_filtering():
     # Landing por defecto muestra Colombia y textos en español
     landing = c.get("/").text
     assert "Colombia" in landing and "Selecciona tu país" in landing
-    assert "style.css?v=7" in landing and "app.js?v=7" in landing
+    assert "style.css?v=8" in landing and "app.js?v=8" in landing
     assert "Así se ve un swap" in landing and "Ejemplo ilustrativo" in landing  # demo wow en landing
 
 

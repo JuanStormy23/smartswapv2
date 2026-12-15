@@ -3,9 +3,11 @@ from __future__ import annotations
 
 import math
 import os
+import random
 import re
 import threading
 import time
+from collections import deque
 from urllib.parse import urlencode
 
 import httpx
@@ -81,72 +83,104 @@ class OFFClient:
         raw_country = country if country is not None else os.getenv("OFF_COUNTRY", DEFAULT_COUNTRY)
         self.country = normalize_country(raw_country)
         self.lang = lang or os.getenv("OFF_LANG", "es")
-        self.http = client or httpx.Client(timeout=httpx.Timeout(10.0, connect=5.0))
+        self.http = client or httpx.Client(timeout=httpx.Timeout(8.0, connect=4.0))
         self.ttl_scale = ttl_scale
-        # Límites más relajados por defecto (20 req/min) y espera de hasta 30s
-        self.max_calls = max_calls if max_calls is not None else int(os.getenv("OFF_MAX_CALLS", "20"))
-        self.max_wait = max_wait if max_wait is not None else float(os.getenv("OFF_MAX_WAIT", "30.0"))
+        # OFF limita por IP: 10 búsquedas/min y 15 lecturas de producto/min. Se usan
+        # cubos separados con margen; `max_calls` se mantiene por compatibilidad.
+        legacy = max_calls if max_calls is not None else os.getenv("OFF_MAX_CALLS")
+        self.search_limit = int(legacy or os.getenv("OFF_MAX_SEARCH_CALLS", "8"))
+        self.product_limit = int(legacy or os.getenv("OFF_MAX_PRODUCT_CALLS", "12"))
+        self.max_wait = max_wait if max_wait is not None else float(os.getenv("OFF_MAX_WAIT", "12.0"))
         self.sleep = sleep
-        self._calls, self._lock = [], threading.Lock()
+        self._buckets = {"search": deque(), "product": deque()}
+        self._lock = threading.Lock()
         self._key_locks = [threading.Lock() for _ in range(64)]   # evita pedir lo mismo dos veces a la vez
+        self._fail_streak, self._breaker_until = 0, 0.0
+        self._breaker_seconds = float(os.getenv("OFF_BREAKER_SECONDS", "60"))
 
     # ---- red: control de tasa + reintentos ----
-    def _throttle(self):
-        """Reserva un turno sin dormir con el candado tomado (OFF: ~10 búsquedas/min por IP)."""
+    @staticmethod
+    def _bucket_for(path: str) -> str:
+        return "product" if path.startswith("/api/v2/product/") else "search"
+
+    def _throttle(self, path: str) -> None:
+        """Reserva un turno en el cubo del endpoint (sin dormir con el candado tomado)."""
+        kind = self._bucket_for(path)
+        limit = self.search_limit if kind == "search" else self.product_limit
         with self._lock:
             now = time.monotonic()
-            self._calls = [t for t in self._calls if now - t < 60]
+            bucket = self._buckets[kind]
+            while bucket and now - bucket[0] >= 60:
+                bucket.popleft()
             wait = 0.0
-            if len(self._calls) >= self.max_calls:
-                wait = 60 - (now - self._calls[len(self._calls) - self.max_calls])
+            if len(bucket) >= limit:
+                wait = 60 - (now - bucket[0])
                 if wait > self.max_wait:
                     raise OFFError("Límite de consultas de Open Food Facts alcanzado; intenta en un minuto.")
-            self._calls.append(now + wait)
+            bucket.append(now + wait)
         if wait > 0:
             self.sleep(wait)
 
     def _fetch(self, path: str, params: dict) -> dict:
+        if time.monotonic() < self._breaker_until:
+            raise OFFError("Open Food Facts está saturado; usando datos guardados.")
         last = OFFError("Open Food Facts no respondió")
-        for attempt in range(3):
-            self._throttle()
-            delay = 0.5 * 3 ** attempt
+        for attempt in range(2):
+            self._throttle(path)
+            delay = 0.4 * 2 ** attempt + random.uniform(0, 0.25)
             try:
                 r = self.http.get(BASE + path, params=params, headers={"User-Agent": self.ua})
             except httpx.TransportError as e:                    # timeout o sin conexión
                 last = OFFError(f"Sin conexión con Open Food Facts: {e}")
             else:
                 if r.status_code == 429 or r.status_code >= 500:
-                    last, delay = OFFError(f"Open Food Facts respondió {r.status_code}"), _retry_after(r, delay)
+                    last = OFFError(f"Open Food Facts respondió {r.status_code}")
+                    retry_after = _retry_after(r, delay)
+                    if retry_after > self.max_wait:     # no colgar la petición: breaker y a datos locales
+                        self._breaker_until = time.monotonic() + retry_after
+                        raise last
+                    delay = retry_after
                 elif r.status_code >= 400:
                     raise OFFError(f"Open Food Facts respondió {r.status_code}")
                 else:
                     try:
-                        return r.json()
+                        data = r.json()
                     except ValueError as e:
                         raise OFFError("Respuesta inválida de Open Food Facts") from e
-            if attempt < 2:
-                self.sleep(min(delay, 10))
+                    self._fail_streak = 0
+                    return data
+            self._fail_streak += 1
+            if self._fail_streak >= 3:                           # deja de insistir y responde local
+                self._breaker_until = time.monotonic() + self._breaker_seconds
+                self._fail_streak = 0
+                raise last
+            if attempt == 0 and delay > 0:
+                self.sleep(delay)
         raise last
 
-    def _get(self, path: str, params: dict, ttl: float) -> dict:
-        """Caché SQLite con TTL; si la API falla se sirve el dato viejo (stale-if-error)."""
+    def _get(self, path: str, params: dict, ttl: float, budget: list | None = None):
+        """-> (datos, stale). Caché SQLite con TTL y stale-if-error con procedencia explícita."""
         key = path + "?" + urlencode(sorted(params.items()))
         limit = ttl * self.ttl_scale
         cached, age = self.store.kv_get("http", key)
         if cached is not None and age < limit:
-            return cached
+            return cached, False
         with self._key_locks[hash(key) % 64]:
             cached, age = self.store.kv_get("http", key)       # otro hilo pudo haberlo llenado
             if cached is not None and age < limit:
-                return cached
+                return cached, False
+            if budget is not None:
+                if budget[0] <= 0:
+                    raise OFFError("Se alcanzó el presupuesto de consultas por búsqueda.")
+                budget[0] -= 1
             try:
                 data = self._fetch(path, params)
             except OFFError:
                 if cached is not None:
-                    return cached
+                    return cached, True
                 raise
             self.store.kv_set("http", key, data)
-            return data
+            return data, False
 
     # ---- producto original ----
     @staticmethod
@@ -157,14 +191,16 @@ class OFFClient:
         exact = 1.0 if norm(q) in {norm(p.name), *map(norm, p.aliases)} else 0.0
         return 2 * overlap + exact + 0.3 * min(1.0, math.log10(1 + p.popularity) / 4)
 
-    def find_product(self, query: str, code: str | None = None, country: str | None = None):
+    def find_product(self, query: str, code: str | None = None, country: str | None = None,
+                     budget: list | None = None):
         """-> (mejor coincidencia | None, otras coincidencias, modo_degradado)."""
         q = (code or query).strip()
         active_country = self.country if country is None else normalize_country(country)
         degraded = False
         try:
             if BARCODE.match(q):
-                data = self._get(f"/api/v2/product/{q}.json", {"fields": FIELDS}, TTL_PRODUCT)
+                data, stale = self._get(f"/api/v2/product/{q}.json", {"fields": FIELDS}, TTL_PRODUCT, budget)
+                degraded = degraded or stale
                 prods = [parse_product(data["product"], self.lang)] if data.get("status") == 1 else []
             else:
                 # La API v2 no tiene búsqueda de texto; para eso se usa la v1.
@@ -173,13 +209,16 @@ class OFFClient:
                 if active_country:
                     scoped_params = {**base_params, "tagtype_0": "countries",
                                      "tag_contains_0": "contains", "tag_0": active_country}
-                    data = self._get("/cgi/search.pl", scoped_params, TTL_SEARCH)
+                    data, stale = self._get("/cgi/search.pl", scoped_params, TTL_SEARCH, budget)
+                    degraded = degraded or stale
                     prods = [parse_product(r, self.lang) for r in data.get("products", [])]
                     if not any(p.id and p.is_usable() for p in prods):
-                        data = self._get("/cgi/search.pl", base_params, TTL_SEARCH)
+                        data, stale = self._get("/cgi/search.pl", base_params, TTL_SEARCH, budget)
+                        degraded = degraded or stale
                         prods = [parse_product(r, self.lang) for r in data.get("products", [])]
                 else:
-                    data = self._get("/cgi/search.pl", base_params, TTL_SEARCH)
+                    data, stale = self._get("/cgi/search.pl", base_params, TTL_SEARCH, budget)
+                    degraded = degraded or stale
                     prods = [parse_product(r, self.lang) for r in data.get("products", [])]
         except OFFError:
             local = self.store.search_local(q, limit=40)
@@ -197,26 +236,35 @@ class OFFClient:
         return (prods[0], prods[1:5], degraded) if prods else (None, [], degraded)
 
     # ---- candidatos de la misma subcategoría ----
-    def load_category(self, tag: str, page: int = 1, country: str | None = None) -> None:
-        """Descarga una página de la categoría (filtrada por país si está activo) y la guarda en SQLite."""
+    def load_category(self, tag: str, page: int = 1, country: str | None = None,
+                      budget: list | None = None) -> bool:
+        """Descarga una página de la categoría (filtrada por país si está activo). -> stale."""
         active_country = self.country if country is None else normalize_country(country)
-        params = {"categories_tags": tag, "page_size": 100, "page": page, "fields": FIELDS}
+        params = {"categories_tags": tag, "page_size": 50, "page": page, "fields": FIELDS}
         if active_country:
             params["countries_tags_en"] = active_country
-        data = self._get("/api/v2/search", params, TTL_CATEGORY)
+        data, stale = self._get("/api/v2/search", params, TTL_CATEGORY, budget)
         self.store.upsert_products([p for p in (parse_product(r, self.lang) for r in data.get("products", []))
                                     if p.id])
+        return stale
 
-    def find_candidates(self, orig: Product, accept, wanted: int = 5, max_levels: int = 3, country: str | None = None):
+    def find_candidates(self, orig: Product, accept, wanted: int = 5, max_levels: int = 3,
+                        country: str | None = None, budget: list | None = None):
         """-> (candidatos que pasan `accept`, modo_degradado). Sube de nivel solo si faltan candidatos."""
         from .quality import validate
         tags = [t for t in reversed(orig.categories) if t not in GENERIC_TAGS][:max_levels]
         found, names, degraded, error = {}, {f"{orig.brand}|{orig.name}".lower()}, False, None
+        active_country = self.country if country is None else normalize_country(country)
         for level, tag in enumerate(tags):               # de la subcategoría más específica a la más general
-            try:
-                self.load_category(tag, country=country)
-            except OFFError as e:                        # se sigue con la copia local
-                degraded, error = True, e
+            # Copia local primero: si ya hay suficientes candidatos del país, no se golpea la API.
+            local = self.store.products_by_tag(tag)
+            if active_country:
+                local = [p for p in local if matches_country(p.countries, active_country)]
+            if len(local) < wanted:
+                try:
+                    degraded = self.load_category(tag, country=country, budget=budget) or degraded
+                except OFFError as e:                    # se sigue con la copia local
+                    degraded, error = True, e
             for p in self.store.products_by_tag(tag):
                 key = f"{p.brand}|{p.name}".lower()
                 if p.id == orig.id or p.id in found or key in names:
