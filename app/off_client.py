@@ -1,7 +1,6 @@
 """Cliente resiliente de Open Food Facts: caché SQLite, reintentos, control de tasa y modo degradado."""
 from __future__ import annotations
 
-import math
 import os
 import random
 import re
@@ -14,9 +13,12 @@ import httpx
 
 from .countries import DEFAULT_COUNTRY, matches_country, normalize_country
 from .models import GENERIC_TAGS, Per100, Product
-from .scoring import norm, tokens
+from .scoring import match_score
 
 BASE = "https://world.openfoodfacts.org"
+# Espejos del mismo API: si un host no responde (red/DNS), se prueba el siguiente.
+HOSTS = [h.strip().rstrip("/") for h in os.getenv(
+    "OFF_HOSTS", f"{BASE},https://es.openfoodfacts.org,https://us.openfoodfacts.org").split(",") if h.strip()]
 FIELDS = ("code,product_name,product_name_es,product_name_en,generic_name,brands,categories_tags,"
           "countries_tags,allergens_tags,ingredients_analysis_tags,states_tags,nutriments,nutriscore_grade,"
           "nova_group,image_front_small_url,unique_scans_n,serving_quantity")
@@ -65,7 +67,7 @@ def parse_product(raw: dict, lang: str = "es") -> Product:
                       sodium=sodium, protein=_num(n.get("proteins_100g")), fiber=_num(n.get("fiber_100g")),
                       carbs=_num(n.get("carbohydrates_100g")), fat=_num(n.get("fat_100g"))),
         popularity=int(_num(raw.get("unique_scans_n")) or 0), serving_g=_num(raw.get("serving_quantity")),
-        ingredients_known="en:ingredients-completed" in states)
+        ingredients_known="en:ingredients-completed" in states, source="off")
 
 
 def _retry_after(r, default: float) -> float:
@@ -97,6 +99,7 @@ class OFFClient:
         self._key_locks = [threading.Lock() for _ in range(64)]   # evita pedir lo mismo dos veces a la vez
         self._fail_streak, self._breaker_until = 0, 0.0
         self._breaker_seconds = float(os.getenv("OFF_BREAKER_SECONDS", "60"))
+        self.hosts = HOSTS
 
     # ---- red: control de tasa + reintentos ----
     @staticmethod
@@ -129,7 +132,7 @@ class OFFClient:
             self._throttle(path)
             delay = 0.4 * 2 ** attempt + random.uniform(0, 0.25)
             try:
-                r = self.http.get(BASE + path, params=params, headers={"User-Agent": self.ua})
+                r = self._request(path, params)
             except httpx.TransportError as e:                    # timeout o sin conexión
                 last = OFFError(f"Sin conexión con Open Food Facts: {e}")
             else:
@@ -158,6 +161,16 @@ class OFFClient:
                 self.sleep(delay)
         raise last
 
+    def _request(self, path: str, params: dict):
+        """GET contra el primer espejo que acepte la conexión; los errores HTTP no rotan host."""
+        error = None
+        for host in self.hosts:
+            try:
+                return self.http.get(host + path, params=params, headers={"User-Agent": self.ua})
+            except httpx.TransportError as e:
+                error = e
+        raise error or httpx.TransportError("sin hosts de Open Food Facts")
+
     def _get(self, path: str, params: dict, ttl: float, budget: list | None = None):
         """-> (datos, stale). Caché SQLite con TTL y stale-if-error con procedencia explícita."""
         key = path + "?" + urlencode(sorted(params.items()))
@@ -183,14 +196,6 @@ class OFFClient:
             return data, False
 
     # ---- producto original ----
-    @staticmethod
-    def _match_score(q: str, p: Product) -> float:
-        qt = tokens(q, modifiers=True)
-        pt = tokens(p.name, p.brand, *p.aliases, modifiers=True)
-        overlap = len(qt & pt) / len(qt) if qt else 0.0
-        exact = 1.0 if norm(q) in {norm(p.name), *map(norm, p.aliases)} else 0.0
-        return 2 * overlap + exact + 0.3 * min(1.0, math.log10(1 + p.popularity) / 4)
-
     def find_product(self, query: str, code: str | None = None, country: str | None = None,
                      budget: list | None = None):
         """-> (mejor coincidencia | None, otras coincidencias, modo_degradado)."""
@@ -232,7 +237,7 @@ class OFFClient:
                 raise
         prods = [p for p in prods if p.id and p.is_usable()]
         self.store.upsert_products(prods)
-        prods.sort(key=lambda p: self._match_score(q, p), reverse=True)
+        prods.sort(key=lambda p: match_score(q, p), reverse=True)
         return (prods[0], prods[1:5], degraded) if prods else (None, [], degraded)
 
     # ---- candidatos de la misma subcategoría ----
