@@ -195,6 +195,7 @@ def test_web_assets_pwa_health_and_edge_cases(tmp_path, monkeypatch):
         None,
     )
     assert "Chips Light" in rendered and "−150.0 kcal" in rendered
+    assert "delta-bar" in rendered and "−30%" in rendered  # kcal 500→350 en barras de mejora
 
     # Fallback de Store cuando la ruta primaria no se puede escribir (ej. serverless read-only)
     from app import store as store_mod
@@ -273,7 +274,8 @@ def test_country_default_colombia_and_strict_filtering():
     # Landing por defecto muestra Colombia y textos en español
     landing = c.get("/").text
     assert "Colombia" in landing and "Selecciona tu país" in landing
-    assert "style.css?v=5" in landing and "app.js?v=5" in landing
+    assert "style.css?v=7" in landing and "app.js?v=7" in landing
+    assert "Así se ve un swap" in landing and "Ejemplo ilustrativo" in landing  # demo wow en landing
 
 
 if __name__ == "__main__":

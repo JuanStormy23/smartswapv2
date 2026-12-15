@@ -15,8 +15,8 @@
     <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
     <link rel="apple-touch-icon" href="/static/icon-192.png">
     <link rel="manifest" href="/manifest.json">
-    <link rel="stylesheet" href="/static/style.css?v=5">
-    <script src="/static/app.js?v=5" defer></script>
+    <link rel="stylesheet" href="/static/style.css?v=7">
+    <script src="/static/app.js?v=7" defer></script>
 </head>
 <body>
     <a class="skip-link" href="#main">Saltar al contenido principal</a>
@@ -65,6 +65,18 @@
             {% endif %}
             {{ nutri_list(p, orig) }}
         </article>
+    {% endmacro %}
+
+    {% macro delta_bar(label, before, after, unit) %}
+        {% if before is not none and after is not none and before > 0 and after < before %}
+        {% set pct = (((before - after) / before) * 100) | round(0) | int %}
+        {% set bw = ([((after / before) * 100) | round(0) | int, 3] | max) %}
+        <div class="delta-bar">
+            <div class="delta-meta"><span>{{ label }}</span><span>{{ before }} {{ unit }} → {{ after }} {{ unit }} · −{{ pct }}%</span></div>
+            <div class="bar-row" aria-hidden="true"><span class="bar bar-before" style="width:100%"></span></div>
+            <div class="bar-row" aria-hidden="true"><span class="bar bar-after" style="width:{{ bw }}%"></span></div>
+        </div>
+        {% endif %}
     {% endmacro %}
 
     <header class="hero">
@@ -217,7 +229,7 @@
                     <h2 id="country-dialog-title">Selecciona tu país</h2>
                     <p class="muted dialog-sub">Solo te mostraremos alternativas disponibles en ese país.</p>
                 </div>
-                <button type="button" id="country-close" class="icon-btn" aria-label="Cerrar selector de país">✕</button>
+                <button type="button" id="country-close" class="icon-btn" aria-label="Cerrar selector de país"<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
             </div>
             <div class="m3-searchbar country-searchbar">
                 <svg class="search-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -255,7 +267,7 @@
         <div class="m3-dialog">
             <div class="scanner-head">
                 <h2 id="scanner-title">Escanear código de barras</h2>
-                <button type="button" id="scanner-close" class="icon-btn" aria-label="Cerrar escáner">✕</button>
+                <button type="button" id="scanner-close" class="icon-btn" aria-label="Cerrar escáner"<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
             </div>
             <video id="scanner-video" autoplay playsinline muted></video>
             <p class="muted" id="scanner-status">Apunta la cámara al código de barras del producto.</p>
@@ -285,21 +297,51 @@
             {% if q or code %}
             <div class="m3-tonal-banner">No encontré el producto. Prueba con otro nombre o código de barras. <a href="/">Limpiar búsqueda</a></div>
             {% else %}
-            <section class="intro-grid" aria-label="Cómo funciona SmartSwap">
-                <article class="intro-card intro-1">
-                    <span class="intro-shape" aria-hidden="true">1</span>
-                    <h2>Busca cualquier alimento</h2>
-                    <p>Escribe un producto, marca o código de barras. Consultamos Open Food Facts en tiempo real.</p>
-                </article>
-                <article class="intro-card intro-2">
-                    <span class="intro-shape" aria-hidden="true">2</span>
-                    <h2>Solo de {{ country_info.name }}</h2>
-                    <p>{% if country == 'all' %}Explora alternativas globales verificadas por perfil nutricional.{% else %}Verificamos que las alternativas sugeridas estén registradas en {{ country_info.name }}.{% endif %}</p>
-                </article>
-                <article class="intro-card intro-3">
-                    <span class="intro-shape" aria-hidden="true">3</span>
-                    <h2>Seguro en cualquier pantalla</h2>
-                    <p>Filtra alérgenos y dieta vegana o vegetariana desde teléfono, tablet o computadora.</p>
+            <section class="intro-grid" aria-label="Cómo funciona SmartSwap y ejemplo de comparación">
+                <div class="intro-steps">
+                    <article class="intro-step">
+                        <span class="intro-shape" aria-hidden="true">1</span>
+                        <div>
+                            <h2>Busca cualquier alimento</h2>
+                            <p>Escribe un producto, marca o código de barras. Consultamos Open Food Facts en tiempo real.</p>
+                        </div>
+                    </article>
+                    <article class="intro-step">
+                        <span class="intro-shape" aria-hidden="true">2</span>
+                        <div>
+                            <h2>Solo de {{ country_info.name }}</h2>
+                            <p>{% if country == 'all' %}Explora alternativas globales verificadas por perfil nutricional.{% else %}Verificamos que las alternativas sugeridas estén registradas en {{ country_info.name }}.{% endif %}</p>
+                        </div>
+                    </article>
+                    <article class="intro-step">
+                        <span class="intro-shape" aria-hidden="true">3</span>
+                        <div>
+                            <h2>Seguro en cualquier pantalla</h2>
+                            <p>Filtra alérgenos y dieta vegana o vegetariana desde teléfono, tablet o computadora.</p>
+                        </div>
+                    </article>
+                </div>
+                <article class="demo-card">
+                    <span class="m3-role-tag best-tag">Ejemplo ilustrativo</span>
+                    <h2 class="demo-title">Así se ve un swap</h2>
+                    <div class="demo-vs-row">
+                        <div class="demo-side">
+                            <span class="demo-name">Refresco regular</span>
+                            <span class="score-badge ns-D">Nutri-Score D</span>
+                        </div>
+                        <span class="demo-arrow" aria-hidden="true">→</span>
+                        <div class="demo-side">
+                            <span class="demo-name">Mejor alternativa</span>
+                            <span class="score-badge ns-B">Nutri-Score B</span>
+                        </div>
+                    </div>
+                    <div class="delta-bar">
+                        <div class="delta-meta"><span>Azúcar</span><span>10,6 g → 0,5 g · −95%</span></div>
+                        <div class="bar-row" aria-hidden="true"><span class="bar bar-before" style="width:100%"></span></div>
+                        <div class="bar-row" aria-hidden="true"><span class="bar bar-after" style="width:5%"></span></div>
+                    </div>
+                    <span class="m3-stat-chip demo-chip">−10,1 g de azúcar</span>
+                    <p class="muted demo-note">Datos de ejemplo con fines ilustrativos. SmartSwap busca productos reales en Open Food Facts de tu país.</p>
                 </article>
             </section>
             {% endif %}
@@ -312,7 +354,7 @@
             </ul>
             {% endif %}
 
-            <div class="grid">
+            <div class="grid{% if result.alternative %} grid-vs{% endif %}">
                 {{ product_card(result.original, "Tu producto", delay=1) }}
 
                 {% if result.alternative %}
@@ -336,6 +378,16 @@
                         <span class="explain-val">{{ e.antes }} → {{ e.despues }} {{ e.unidad or "" }}</span>
                     </div>
                     {% endfor %}
+                </div>
+                {% endif %}
+
+                {% set o = result.original.per100 %}
+                {% set a = result.alternative.per100 %}
+                {% if (o.kcal and a.kcal is not none and a.kcal < o.kcal) or (o.sugar and a.sugar is not none and a.sugar < o.sugar) or (o.sat_fat and a.sat_fat is not none and a.sat_fat < o.sat_fat) %}
+                <div class="delta-bars" role="group" aria-label="Mejora por nutriente">
+                    {{ delta_bar("Calorías", o.kcal, a.kcal, "kcal") }}
+                    {{ delta_bar("Azúcar", o.sugar, a.sugar, "g") }}
+                    {{ delta_bar("Grasa saturada", o.sat_fat, a.sat_fat, "g") }}
                 </div>
                 {% endif %}
 
