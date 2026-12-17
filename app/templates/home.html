@@ -32,7 +32,7 @@
 
     {% macro score_badges(p) %}
         {% if p.nutriscore %}<span class="score-badge ns-{{ p.nutriscore }}">Nutri-Score {{ p.nutriscore }}</span>{% endif %}
-        {% if p.nova %}<span class="score-badge nova-badge">NOVA {{ p.nova }}</span>{% endif %}
+        {% if p.nova %}<span class="nova-badge">NOVA {{ p.nova }}</span>{% endif %}
     {% endmacro %}
 
     {% macro nutri_row(label, value, unit, better=false) %}
@@ -52,7 +52,7 @@
             {{ nutri_row("Grasa saturada", p.per100.sat_fat, "g", o and p.per100.sat_fat is not none and o.sat_fat is not none and p.per100.sat_fat < o.sat_fat) }}
             {{ nutri_row("Sodio", sodium, "mg", o and p.per100.sodium is not none and o_sodium is not none and p.per100.sodium < o_sodium) }}
             {{ nutri_row("Fibra", p.per100.fiber, "g", o and p.per100.fiber is not none and o.fiber is not none and p.per100.fiber > o.fiber) }}
-            {{ nutri_row("Proteína", p.per100.protein, "g", o and p.per100.protein is not none and o.protein is not none and p.per100.protein > o.protein) }}
+            {{ nutri_row("Proteína", p.per100.protein, "g", o and p.per100.protein is not none and o.protein is not none and o.protein > o.protein) }}
         </dl>
     {% endmacro %}
 
@@ -107,12 +107,6 @@
             </div>
 
             <div class="toolbar-controls" aria-label="Personalización visual">
-                <div class="palette-picker" role="group" aria-label="Paleta Material You">
-                    <button type="button" class="swatch swatch-sage is-active" data-palette="sage" aria-label="Tema Salvia" title="Salvia"></button>
-                    <button type="button" class="swatch swatch-berry" data-palette="berry" aria-label="Tema Frutos Rojos" title="Frutos Rojos"></button>
-                    <button type="button" class="swatch swatch-citrus" data-palette="citrus" aria-label="Tema Cítrico" title="Cítrico"></button>
-                    <button type="button" class="swatch swatch-ocean" data-palette="ocean" aria-label="Tema Océano" title="Océano"></button>
-                </div>
                 <button type="button" id="theme-toggle" class="icon-btn" aria-label="Cambiar modo claro u oscuro" title="Cambiar modo claro/oscuro">
                     <svg class="theme-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                         <circle cx="12" cy="12" r="4"/>
@@ -171,12 +165,13 @@
                     </svg>
                 </button>
 
-                <div class="examples" aria-label="Búsquedas sugeridas">
-                    <span class="examples-label">Sugerencias</span>
-                    {% for sample in ("Pepsi", "Doritos", "Nutella", "Yogurt") %}
-                    <a class="m3-assist-chip example-pill ripple-target" data-sample="{{ sample }}" href="/?q={{ sample | urlencode }}&country={{ country | urlencode }}">{{ sample }}</a>
-                    {% endfor %}
-                </div>
+                <div class="examples" style="margin: 10px 0; font-size: 0.82rem; color: var(--on-surface-secondary);">
+                <span style="text-transform: uppercase; letter-spacing: 0.06em; display: block; margin-bottom: 4px;">Sugerencias</span>
+                <a href="/?q=Pepsi&country={{ country | urlencode }}" style="display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 6px; background: var(--surface-elevated); color: var(--on-surface-secondary); text-decoration: none; transition: background 0.15s;">Pepsi</a>
+                <a href="/?q=Doritos&country={{ country | urlencode }}" style="display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 6px; background: var(--surface-elevated); color: var(--on-surface-secondary); text-decoration: none; margin-left: 8px;">Doritos</a>
+                <a href="/?q=Nutella&country={{ country | urlencode }}" style="display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 6px; background: var(--surface-elevated); color: var(--on-surface-secondary); text-decoration: none; margin-left: 8px;">Nutella</a>
+                <a href="/?q=Yogurt&country={{ country | urlencode }}" style="display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 6px; background: var(--surface-elevated); color: var(--on-surface-secondary); text-decoration: none; margin-left: 8px;">Yogurt</a>
+            </div>
             </div>
 
             <details class="filters-box" {% if avoid_checked or diet or serving or (freq and freq != "3") %}open{% endif %}>
