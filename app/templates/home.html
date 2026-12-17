@@ -31,14 +31,14 @@
     <a class="skip-link" href="#main">Saltar al contenido principal</a>
 
     {% macro score_badges(p) %}
-        {% if p.nutriscore %}<span class="score-badge ns-{{ p.nutriscore }}">Nutri-Score {{ p.nutriscore }}</span>{% endif %}
-        {% if p.nova %}<span class="nova-badge">NOVA {{ p.nova }}</span>{% endif %}
+        {% if p.nutriscore %}<span class="score-badge" style="font-family: 'JetBrains Mono', monospace; font-size: 0.72rem; font-weight: 700; padding: 2px 6px; border-radius: 4px; background: var(--ac-opacity) var(--accent); color: var(--accent);">Nutri-Score {{ p.nutriscore }}</span>{% endif %}
+        {% if p.nova %}<span class="nova-badge" style="font-family: 'JetBrains Mono', monospace; font-size: 0.56rem; font-weight: 700; padding: 2px 6px; border-radius: 4px; background: var(--ac-opacity) var(--accent); color: var(--accent);">NOVA {{ p.nova }}</span>{% endif %}
     {% endmacro %}
 
     {% macro nutri_row(label, value, unit, better=false) %}
-        <div class="nutri-row{% if better %} is-better{% endif %}">
-            <dt>{{ label }}</dt>
-            <dd>{{ value | num }}{% if value is not none %} {{ unit }}{% endif %}{% if better %}<span class="better-flag" aria-hidden="true">✓</span><span class="sr-only">mejor que tu producto</span>{% endif %}</dd>
+        <div class="nutri-row{% if better %} is-better{% endif %}" style="background: var(--surface-elevated); border-radius: var(--radius-md); padding: 8px 10px; border: 1px solid var(--border);">
+            <dt style="font-family: 'Plus Jakarta Sans', system-ui, sans-serif; font-size: 0.72rem; font-weight: 600; color: var(--on-surface-variant); text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 4px; display: block;">{{ label }}</dt>
+            <dd style="font-family: 'JetBrains Mono', monospace; font-size: 0.94rem; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--on-surface); margin: 0; min-width: 60px;">{{ value | num }}{% if value is not none %} {{ unit }}{% endif %}</dd>
         </div>
     {% endmacro %}
 
@@ -57,19 +57,21 @@
     {% endmacro %}
 
     {% macro product_card(p, role, best=false, orig=None, delay=1) %}
-        <article class="m3-card{% if best %} best{% endif %} card-enter-{{ delay }}">
-            <div class="card-head">
-                <span class="m3-role-tag{% if best %} best-tag{% endif %}">
+        <article class="m3-card{% if best %} best{% endif %} card-enter-{{ delay }}" style="background: var(--surface); border-radius: var(--radius-lg); padding: 16px 14px; border: 1px solid var(--border); display: flex; flex-direction: column; min-width: 0; transition: border-color 0.15s, transform 0.1s, box-shadow 0.1s;">
+            <div class="card-head" style="display: flex; justify-content: space-between; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 10px;">
+                <span class="m3-role-tag{% if best %} best-tag{% endif %}" style="display: inline-flex; align-items: center; gap: 3px; font-size: 0.62rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; padding: 3px 8px; border-radius: var(--radius-sm); background: var(--surface-elevated); color: var(--on-surface-secondary);">
                     {% if best %}<svg class="star-pop" viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M12 2l2.6 5.3 5.9.8-4.3 4.2 1 5.9L12 15.4 6.8 18.2l1-5.9L3.5 8.1l5.9-.8z"/></svg>{% endif %}
                     {{ role }}
                 </span>
-                <div class="score-pills">{{ score_badges(p) }}</div>
+                {% if best %}
+                <span class="best-tag" style="background: var(--ac-opacity) var(--accent); color: var(--accent); font-size: 0.58rem; font-weight: 700; padding: 2px 6px; border-radius: 4px;">MEJOR</span>
+                {% endif %}
             </div>
-            <h2 class="card-title">{{ p.name }}</h2>
-            <div class="muted card-brand">{{ p.brand or "Marca no especificada" }}</div>
+            <h2 class="card-title" style="font-family: 'Plus Jakarta Sans', system-ui, sans-serif; font-size: 1.38rem; font-weight: 700; letter-spacing: -0.02em; margin: 0 0 4px 0; overflow-wrap: anywhere;">{{ p.name }}</h2>
+            <div class="card-brand" style="font-size: 0.92rem; margin-bottom: 14px; color: var(--on-surface-secondary);">{{ p.brand or "Marca no especificada" }}</div>
             {% if p.image %}
-            <div class="img-stage">
-                <img src="{{ p.image }}" alt="{{ p.name }}" width="200" height="200" loading="lazy" decoding="async">
+            <div class="img-stage" style="background: var(--surface-elevated); border-radius: var(--radius-md); padding: 10px; margin-bottom: 10px; display: flex; align-items: center; justify-content: center; overflow: hidden; aspect-ratio: 1;">
+                <img src="{{ p.image }}" alt="{{ p.name }}" width="100%" height="100%" object-fit: contain; transition: transform 0.3s cubic-bezier(0.34, 1.38, 0.64, 1);">
             </div>
             {% endif %}
             {{ nutri_list(p, orig) }}
@@ -80,10 +82,11 @@
         {% if before is not none and after is not none and before > 0 and after < before %}
         {% set pct = (((before - after) / before) * 100) | round(0) | int %}
         {% set bw = ([((after / before) * 100) | round(0) | int, 3] | max) %}
-        <div class="delta-bar">
-            <div class="delta-meta"><span>{{ label }}</span><span>{{ before | num }} {{ unit }} → {{ after | num }} {{ unit }} · −{{ pct }}%</span></div>
-            <div class="bar-row" aria-hidden="true"><span class="bar bar-before" style="width:100%"></span></div>
-            <div class="bar-row" aria-hidden="true"><span class="bar bar-after" style="width:{{ bw }}%"></span></div>
+        <div class="delta-bar" style="font-family: 'Plus Jakarta Sans', system-ui, sans-serif; margin: 10px 0;">
+            <div class="delta-meta" style="display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 0.86rem; font-weight: 600; color: var(--on-surface-secondary);">
+                <span style="font-family: 'JetBrains Mono', monospace; font-size: 0.82rem; font-variant-numeric: tabular-nums; color: var(--accent);">{{ label }}</span>
+                <span>{{ before | num }} {{ unit }} → {{ after | num }} {{ unit }} · −{{ pct }}%</span>
+            </div>
         </div>
         {% endif %}
     {% endmacro %}
@@ -469,18 +472,16 @@
             {% endif %}
 
             {% if result.others %}
-            <section class="others-section">
-                <h3>Otras opciones</h3>
-                <ul class="m3-grouped-list">
+            <section class="others-section" style="margin-top: 20px;">
+                <h3 style="font-family: 'Plus Jakarta Sans', system-ui, sans-serif; font-size: 1rem; margin: 0 0 8px 0; color: var(--on-surface);">Otras opciones</h3>
+                <ul class="m3-grouped-list" style="display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0;">
                     {% for o in result.others %}
-                    <li>
-                        <a class="m3-list-item" href="/?q={{ o.name | urlencode }}&code={{ o.id | urlencode }}&country={{ country | urlencode }}{% for a in avoid_checked %}&avoid={{ a | urlencode }}{% endfor %}{% if diet %}&diet={{ diet | urlencode }}{% endif %}{% if serving %}&serving={{ serving | urlencode }}{% endif %}{% if freq %}&freq={{ freq | urlencode }}{% endif %}" aria-label="Elegir {{ o.name }} como alternativa">
-                            <div class="list-item-main">
-                                <strong>{{ o.name }}</strong>
-                                <span class="muted">{{ o.brand or "Sin marca" }}</span>
-                            </div>
-                            <span class="other-sim">Elegir · {{ ((o.similarity or 0) * 100) | round(0) | int }}%</span>
-                        </a>
+                    <li style="display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 12px; background: var(--surface-elevated); border-radius: var(--radius-md); color: var(--on-surface); text-decoration: none;">
+                        <div class="list-item-main" style="display: flex; flex-direction: column; min-width: 0;">
+                            <strong style="font-family: 'Plus Jakarta Sans', system-ui, sans-serif; font-size: 0.94rem;">{{ o.name }}</strong>
+                            <span style="font-size: 0.74rem; opacity: 0.8;">{{ o.brand or "Sin marca" }}</span>
+                        </div>
+                        <span class="other-sim" style="padding: 3px 8px; border-radius: 999px; background: var(--ac-opacity) var(--accent); color: var(--accent); font-size: 0.66rem; font-weight: 700; white-space: nowrap;">Elegir · {{ ((o.similarity or 0) * 100) | round(0) | int }}%</span>
                     </li>
                     {% endfor %}
                 </ul>
