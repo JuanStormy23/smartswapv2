@@ -13,8 +13,6 @@ __pycache__/
 *.db-shm
 
 # Local tooling / OS files
-.claude/
-graphify-out/
 .vercel/
 .DS_Store
 Thumbs.db

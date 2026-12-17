@@ -67,15 +67,6 @@ def tokens(*texts, modifiers: bool = False) -> set:
     return {t for t in found if modifiers or t not in STOP}
 
 
-def match_score(q: str, p) -> float:
-    """Qué tan bien `p` responde a la búsqueda `q`: solapamiento + nombre exacto + popularidad."""
-    qt = tokens(q, modifiers=True)
-    pt = tokens(p.name, p.brand, *p.aliases, modifiers=True)
-    overlap = len(qt & pt) / len(qt) if qt else 0.0
-    exact = 1.0 if norm(q) in {norm(p.name), *map(norm, p.aliases)} else 0.0
-    return 2 * overlap + exact + 0.3 * min(1.0, math.log10(1 + p.popularity) / 4)
-
-
 def similarity(orig, cand) -> float:
     """0-1: qué tanto respeta el antojo (misma subcategoría + mismas palabras clave de sabor/tipo)."""
     ot = [t for t in orig.categories if t not in GENERIC_TAGS]
@@ -150,5 +141,4 @@ def deltas(orig, alt) -> dict:
     def diff(a, b):
         return None if a is None or b is None else round(a - b, 1)
     o, a = orig.per100, alt.per100
-    return {"kcal": diff(o.kcal, a.kcal), "sugar": diff(o.sugar, a.sugar), "sat_fat": diff(o.sat_fat, a.sat_fat),
-            "sodium": diff(o.sodium, a.sodium), "fiber": diff(o.fiber, a.fiber), "protein": diff(o.protein, a.protein)}
+    return {"kcal": diff(o.kcal, a.kcal), "sugar": diff(o.sugar, a.sugar), "sat_fat": diff(o.sat_fat, a.sat_fat)}

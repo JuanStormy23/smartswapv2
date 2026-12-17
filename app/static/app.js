@@ -1,19 +1,4 @@
 (() => {
-  // ── Error logging to browser console ──────────────────────────────
-  const logError = (where, err, extra) => {
-    const payload = { where, message: err && err.message ? err.message : String(err), extra };
-    console.log("[SmartSwap error]", payload);
-    if (err && err.stack) console.log(err.stack);
-  };
-
-  window.addEventListener("error", (e) => {
-    logError("uncaught", e.error || new Error(e.message), { filename: e.filename, lineno: e.lineno, colno: e.colno });
-  });
-
-  window.addEventListener("unhandledrejection", (e) => {
-    logError("unhandled promise rejection", e.reason || new Error(String(e.reason)));
-  });
-
   const root = document.documentElement;
   const form = document.getElementById("swap-form");
   const qInput = document.getElementById("search-q");
@@ -28,9 +13,6 @@
   const snackbar = document.getElementById("snackbar");
   const badge = document.getElementById("filters-badge");
   const searchStatus = document.getElementById("search-status");
-  const swatches = document.querySelectorAll(".swatch[data-palette]");
-
-  const VALID_PALETTES = new Set(["sage", "berry", "citrus", "ocean"]);
   let snackTimer = null;
   let loadingTimer = null;
 
@@ -266,7 +248,6 @@
 
   if (form) {
     form.addEventListener("submit", (e) => {
-      console.log("[SmartSwap] form submit", { q: qInput ? qInput.value : "", code: codeInput ? codeInput.value : "" });
       const qVal = (qInput ? qInput.value : "").trim();
       const cVal = (codeInput ? codeInput.value : "").trim();
       if (qVal.length < 2 && cVal.length < 8) {
@@ -294,27 +275,13 @@
     const diet = form.querySelector('select[name="diet"]')?.value ? 1 : 0;
     const serving = form.querySelector('input[name="serving"]')?.value.trim() ? 1 : 0;
     const freq = (form.querySelector('input[name="freq"]')?.value || "3") !== "3" ? 1 : 0;
-    const criterion = (form.querySelector('select[name="criterion"]')?.value || "balanced") !== "balanced" ? 1 : 0;
-    const total = checks + diet + serving + freq + criterion;
+    const total = checks + diet + serving + freq;
     badge.textContent = total > 0 ? `${total} activo${total === 1 ? "" : "s"}` : "Opcional";
   };
   if (form) {
     form.addEventListener("change", updateBadge);
     updateBadge();
   }
-
-  // 6b. Valores por 100 g/ml o por porción (cada producto usa su propia porción declarada)
-  const unitBtns = document.querySelectorAll("[data-unit-mode]");
-  const fmtEs = (v) => String(Math.round(v * 10) / 10).replace(".", ",");
-  unitBtns.forEach((btn) => btn.addEventListener("click", () => {
-    const mode = btn.dataset.unitMode;
-    unitBtns.forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
-    document.querySelectorAll(".nutri-value").forEach((el) => {
-      const per100 = parseFloat(el.dataset.per100);
-      const serving = parseFloat(el.dataset.serving);
-      el.textContent = mode === "porcion" && serving > 0 ? fmtEs(per100 * serving / 100) : fmtEs(per100);
-    });
-  }));
 
   // 7. Share result with M3 Snackbar feedback
   if (shareBtn) {
@@ -327,7 +294,6 @@
           return;
         } catch (err) {
           if (err && err.name === "AbortError") return;   // el usuario canceló: no copiar por sorpresa
-          logError("share", err);
         }
       }
       if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -445,9 +411,7 @@
   // 9. PWA Service Worker
   if ("serviceWorker" in navigator) {
     window.addEventListener("load", () => {
-      navigator.serviceWorker.register("/sw.js")
-        .then((reg) => console.log("[SmartSwap] service worker registered", reg.scope))
-        .catch((err) => logError("service worker registration", err));
+      navigator.serviceWorker.register("/sw.js").catch(() => {});
     });
   }
 })();
