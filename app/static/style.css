@@ -668,20 +668,20 @@ header {
 }
 .bar-row {
   height: 8px;
-  border-radius: 9999px;
+  border-radius: 6px;
   background: var(--surface-elevated);
   overflow: hidden;
 }
 .bar-before {
   height: 100%;
-  border-radius: 9999px;
+  border-radius: 6px;
   background: var(--on-surface-secondary);
   width: 50%;
   transition: width 0.3s cubic-bezier(0.34, 1.38, 0.64, 1);
 }
 .bar-after {
   height: 100%;
-  border-radius: 9999px;
+  border-radius: 6px;
   background: var(--accent);
   width: 50%;
   transition: width 0.3s cubic-bezier(0.34, 1.38, 0.64, 1);

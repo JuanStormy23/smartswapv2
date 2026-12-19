@@ -309,7 +309,9 @@
     });
   }
 
-  // 8. Camera barcode scanner (shown only when browser supports BarcodeDetector + camera)
+  // 8. Camera barcode scanner (solo en móviles: puntero táctil/grueso).
+  // En PC se oculta el botón para no pedir permisos de cámara ni mostrar
+  // la pantalla de escaneo al iniciar en escritorio.
   const scanBtn = document.getElementById("scan-btn");
   const modal = document.getElementById("scanner-modal");
   const closeBtn = document.getElementById("scanner-close");
@@ -333,7 +335,8 @@
     setBackgroundInert(false);
   };
 
-  if (scanBtn && "BarcodeDetector" in window && navigator.mediaDevices?.getUserMedia) {
+  const isTouchDevice = window.matchMedia("(pointer: coarse)").matches;
+  if (scanBtn && "BarcodeDetector" in window && navigator.mediaDevices?.getUserMedia && isTouchDevice) {
     scanBtn.hidden = false;
     scanBtn.addEventListener("click", async () => {
       if (!modal || !video) return;
